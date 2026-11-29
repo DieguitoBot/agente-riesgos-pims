@@ -1,0 +1,41 @@
+ CONTRIBUTING.md                                    |   6 [32m+[m[31m-[m
+ README.md                                          |  32 [32m+++++[m[31m-[m
+ agente_riesgos_pims_v3/README.md                   |  17 [32m++[m[31m-[m
+ agente_riesgos_pims_v3/app.py                      |  21 [32m+++[m[31m-[m
+ agente_riesgos_pims_v3/db/migrar.py                |   2 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/{ => docs}/PROMPT_SKILL.md  |   0
+ agente_riesgos_pims_v3/{ => docs}/RAG.md           |   0
+ agente_riesgos_pims_v3/{ => docs}/VALIDACION.md    |   0
+ .../{ => ejemplos}/ejemplo_calidad_rag.json        |   0
+ .../{ => ejemplos}/ejemplo_solicitud.json          |   0
+ agente_riesgos_pims_v3/experimento.py              |  22 [32m+++[m[31m-[m
+ agente_riesgos_pims_v3/iniciar.sh                  |   4 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/knowledge/documento_iso.py  |  69 [32m+++++++++[m[31m--[m
+ agente_riesgos_pims_v3/knowledge/documento_ley.py  |  39 [32m++++[m[31m---[m
+ agente_riesgos_pims_v3/knowledge/evidencia_rag.py  |  10 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/knowledge/normalizacion.py  |  23 [32m++++[m
+ agente_riesgos_pims_v3/llm/ollama_client.py        |  15 [32m++[m[31m-[m
+ agente_riesgos_pims_v3/mantenimiento/__init__.py   |   1 [32m+[m
+ agente_riesgos_pims_v3/prompts/riesgo_prompt.py    |  19 [32m++[m[31m-[m
+ agente_riesgos_pims_v3/rag/documentos.py           |   4 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/rag/embeddings.py           |  13 [32m++[m[31m-[m
+ agente_riesgos_pims_v3/rag/recuperar_contexto.py   |   2 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/scripts/__init__.py         |   1 [32m+[m
+ .../{ => scripts}/comprobar_ia.py                  |   7 [32m+[m[31m-[m
+ .../{ => scripts}/habilitar_gpu.sh                 |   0
+ .../{ => scripts}/preparar_demo.py                 |   6 [32m+[m[31m-[m
+ .../{ => scripts}/preparar_experimento.py          |   9 [32m+[m[31m-[m
+ .../{ => scripts}/pruebas_consolidacion_visual.py  |   2 [32m+[m[31m-[m
+ .../{ => scripts}/pruebas_navegador.cjs            |   2 [32m+[m[31m-[m
+ .../{ => scripts}/validar_pims.py                  |   5 [32m+[m[31m-[m
+ .../{ => scripts}/visualizar_bd.py                 |   6 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/skills/evaluacion_riesgo.py |   7 [32m+[m[31m-[m
+ agente_riesgos_pims_v3/skills/reporte.py           |  25 [32m+++[m[31m-[m
+ agente_riesgos_pims_v3/static/css/experimento.css  |   4 [32m+[m
+ agente_riesgos_pims_v3/static/js/app.js            |  18 [32m++[m[31m-[m
+ agente_riesgos_pims_v3/static/js/experimento.js    | 118 [32m+++++++++++++[m[31m------[m
+ agente_riesgos_pims_v3/templates/index.html        |  17 [32m++[m[31m-[m
+ .../test_experimento.py}                           |   3 [32m+[m
+ agente_riesgos_pims_v3/tests/test_mejoras_v3.py    | 128 [32m+++++++++++++++++++++[m
+ docs/OPERACION_V3.md                               |   4 [32m+[m[31m-[m
+ 40 files changed, 531 insertions(+), 130 deletions(-)
