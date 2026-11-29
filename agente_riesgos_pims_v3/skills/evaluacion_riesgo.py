@@ -11,6 +11,7 @@ from knowledge.documento_ley import recuperar_contexto_legal, validar_referencia
 from skills.reporte import generar_reporte
 from skills.revision_contenido import revisar_contenido
 from knowledge.evidencia_rag import validar_citas_rag
+from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
 from llm.ollama_client import OllamaError, analizar_con_ollama
 
 
@@ -177,6 +178,8 @@ CONSECUENCIAS = {
 def _validar_entradas(descripcion, probabilidad, impacto, categorias):
     if not isinstance(descripcion, str) or not descripcion.strip():
         raise ValueError("La descripción debe ser un texto no vacío.")
+    if len(descripcion.strip()) > 20000:
+        raise ValueError("La descripción no puede superar 20 000 caracteres.")
     for nombre, valor in (("Probabilidad", probabilidad), ("Impacto", impacto)):
         if type(valor) is not int or not 1 <= valor <= 5:
             raise ValueError(f"{nombre} debe ser un número entero entre 1 y 5.")
@@ -235,7 +238,7 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
         estado='Borrador académico; decisiones y aprobación pendientes')
     resultado['metodologia'] = dict(formula='P × I', bandas='1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico',
         aceptacion='Pendiente de decisión humana; altos y críticos requieren plan y revisión prioritaria.',
-        origen='Método académico V3; PIMS-RIE-01 revisión 0.2. No impuesto por ISO.')
+        origen='Método académico V3; PIMS-RIE-01 revisión 0.3. No impuesto por ISO.')
     contexto['contexto_documental'] = documento
     resultado['documentacion_iso'] = {k: v for k, v in documento.items() if k != 'fragmentos'}
     resultado['documentacion_iso']['secciones'] = [
@@ -331,7 +334,7 @@ def _complementar(analisis, contexto, disponible):
     fragmentos = {f['control']: f for f in contexto.get('contexto_documental', {}).get('fragmentos', [])}
     for campo, destino in [('referencias_iso', referencias), ('indicadores_riesgo', indicadores)]:
         for item in analisis.get(campo, []) if disponible else []:
-            if item['evidencia'].casefold() not in contexto['descripcion'].casefold() or item['riesgo'] not in riesgos:
+            if not evidencia_en_descripcion(item['evidencia'], contexto['descripcion']) or item['riesgo'] not in riesgos:
                 avisos.append('Se omitió un detalle sin evidencia literal o sin vínculo a un riesgo identificado.')
                 continue
             if campo == 'referencias_iso':
@@ -340,8 +343,8 @@ def _complementar(analisis, contexto, disponible):
                     avisos.append('Se omitió un control fuera del catálogo 2025 o del rol seleccionado.')
                     continue
                 fragmento = fragmentos.get(item['control'])
-                cita = ' '.join(item.get('cita_normativa', '').split())
-                if not fragmento or len(cita) < 20 or cita not in ' '.join(fragmento['texto'].split()):
+                cita = colapsar_espacios(item.get('cita_normativa', ''))
+                if not fragmento or len(cita) < 20 or cita not in colapsar_espacios(fragmento['texto']):
                     avisos.append('Se omitió una referencia sin cita verificable en el Markdown recuperado.')
                     continue
                 control = dict(control, fuente='/api/fuente-iso/' + item['control'],

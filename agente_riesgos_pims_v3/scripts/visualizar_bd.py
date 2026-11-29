@@ -8,7 +8,9 @@ import sys
 from dotenv import dotenv_values
 from psycopg.conninfo import conninfo_to_dict
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
 PRIVADO = BASE / 'datos' / 'pgadmin'
 
 
@@ -24,7 +26,7 @@ def main():
     if conexion.get('dbname') != 'pims_riesgos_experimental':
         sys.exit('No se encontró la conexión de V3 a su base experimental.')
     if (BASE / 'datos/postgres_demo/PG_VERSION').exists():
-        from preparar_demo import iniciar_cluster
+        from scripts.preparar_demo import iniciar_cluster
         iniciar_cluster()
     from db.repositorio import conectar
     with conectar() as con:

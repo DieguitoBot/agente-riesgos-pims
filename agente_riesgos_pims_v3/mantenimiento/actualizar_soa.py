@@ -47,7 +47,7 @@ def main():
     d.add_heading('Declaración de Aplicabilidad — revisión sistemática de controles',1)
     d.add_paragraph('IMPLEMENTACIÓN ACADÉMICA SIMULADA · no aprobada por la UNSA')
     meta=d.add_table(rows=0,cols=2);meta.style='Table Grid'
-    for k,v in [('Código','PIMS-RIE-04'),('Versión','0.3 — revisión académica sistemática'),
+    for k,v in [('Código','PIMS-RIE-04'),('Versión','0.4 — revisión académica sistemática'),
       ('Fecha',date.today().strftime('%d/%m/%Y')),('Elaboración','Equipo del Agente de Evaluación de Riesgos — por revisar'),
       ('Aprobación institucional','PENDIENTE. Sin aprobación de la UNSA.'),('Clasificación','SIMULADO · uso académico · sin datos reales'),
       ('Referencias','ISO/IEC 27701:2025: 6.1.3, tablas A.1/A.2/A.3 y guías del Anexo B; OCR autorizado con cotejo PDF pendiente')]:
@@ -56,19 +56,19 @@ def main():
     t=d.add_table(rows=0,cols=3);t.style='Table Grid'
     for fila in historia:
         for c,v in zip(t.add_row().cells,fila):c.text=v
-    for c,v in zip(t.add_row().cells,[date.today().strftime('%d/%m/%Y'),'0.3','Revisión sistemática de 78 controles por alcance y rol. Se preservan decisiones pendientes; no se acreditan implementación ni conformidad.']):c.text=v
+    for c,v in zip(t.add_row().cells,[date.today().strftime('%d/%m/%Y'),'0.4','Corrección de numeración de secciones (4.1–4.3), precisión del resumen A.3.16 y registro ampliado de advertencias OCR (6.1.2, 6.1.3, 7.5.1/7.8.1, B.3.12, B.3.18). Sin aprobación institucional.']):c.text=v
     d.add_heading('1. Objetivo, alcance y criterio de revisión',2)
     d.add_paragraph('Se revisan los 78 identificadores corroborados mediante guías B: 31 de A.1, 18 de A.2 y 29 de A.3. Alcance: TRA-001 matrícula, TRA-002 bienestar y TRA-003 biblioteca. Los roles responsable/encargado deben confirmarse según PIMS-RIE-05B; no se presumen operaciones de encargado ni proveedores reales.')
     d.add_paragraph('Fuentes de contexto: PIMS-RIE-01, PIMS-RIE-02, PIMS-RIE-03, PIMS-RIE-03A, PIMS-RIE-05A, PIMS-RIE-05B, PIMS-RIE-07 y PIMS-RIE-21. RIE-001/002/003 y ACC-001 a ACC-005 son supuestos académicos, no incidentes o decisiones institucionales.')
     d.add_heading('2. Criterios normativos y limitaciones de OCR',2)
     d.add_paragraph('6.1.3 orienta selección de opciones, controles necesarios, programa de seguridad, contraste con Anexo A, justificación de inclusiones/exclusiones, plan y aprobación humana de su aceptación residual. Se consideran las orientaciones B, sin confundir una guía recuperada con evidencia de implementación.')
-    d.add_paragraph('Fuente privada SHA256 '+huella+'. Se conserva intacta. Los códigos A de las tablas OCR están deteriorados; se corroboran mediante la correspondencia explícita A/B. B.14.4 se identifica como B.1.4.4 por estructura y título, sin alterar el texto. La enumeración de 6.1.3 y las tablas A requieren cotejo con PDF autorizado.')
+    d.add_paragraph('Fuente privada SHA256 '+huella+'. Se conserva intacta. Los códigos A de las tablas OCR están deteriorados; se corroboran mediante la correspondencia explícita A/B. B.14.4 se identifica como B.1.4.4 por estructura y título, sin alterar el texto; también se detectan anomalías OCR en 6.1.2 (©)/qd)), 6.1.3 (4)/8)/hy)), 7.5.1 (7.8.1), B.3.12 (coma) y B.3.18 (título cortado). La enumeración y las tablas A requieren cotejo con PDF autorizado.')
     d.add_heading('3. Resumen de decisiones',2)
     resumen=Counter(r['aplicabilidad'] for r in filas)
     d.add_paragraph('; '.join(f'{k}: {v}' for k,v in resumen.items())+'. Ninguna exclusión definitiva, implementación o aceptación se presume. Las decisiones PENDIENTES DE ANÁLISIS requieren datos de alcance, roles, riesgos, contratos y revisión humana.')
     d.add_paragraph('La cobertura de revisión es sistemática; la SoA sigue siendo un borrador con decisiones abiertas. No es una declaración institucional completa o aprobada. Los plazos, propietarios y evidencias operativas faltantes se registran como pendientes.')
-    for tabla in ('A.1','A.2','A.3'):
-        d.add_heading('4. Revisión '+tabla,2)
+    for indice, tabla in enumerate(('A.1','A.2','A.3'), 1):
+        d.add_heading(f'4.{indice} Revisión '+tabla,2)
         t=d.add_table(rows=1,cols=len(CABECERAS));t.style='Table Grid';t.autofit=False
         for c,v in zip(t.rows[0].cells,CABECERAS):c.text=v
         header=OxmlElement('w:tblHeader');t.rows[0]._tr.get_or_add_trPr().append(header)
@@ -80,7 +80,7 @@ def main():
                 cell.width=Cm(ancho)
     d.add_heading('5. Aprobación, evidencias y mantenimiento',2)
     d.add_paragraph('Aprobación del plan: pendiente. Aceptación residual: pendiente. No hay evidencia operativa. Revisar inclusiones y posibles exclusiones al confirmar el alcance y roles; aprobar por el propietario simulado y revalidar ante cambios. Las acciones por programar no se consideran ACC ejecutadas. Responsable propuesto y recursos: por acordar, sin atribuir decisiones reales a la UNSA.')
-    d.core_properties.title='PIMS-RIE-04 · SoA académica revisión 0.3';d.core_properties.subject='SIMULACIÓN ACADÉMICA'
+    d.core_properties.title='PIMS-RIE-04 · SoA académica revisión 0.4';d.core_properties.subject='SIMULACIÓN ACADÉMICA'
     d.save(RUTA)
     print('SoA actualizada:',len(filas),'controles;',dict(resumen))
     print('SHA256:',hashlib.sha256(RUTA.read_bytes()).hexdigest())

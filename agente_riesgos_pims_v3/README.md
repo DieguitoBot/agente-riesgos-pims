@@ -68,8 +68,8 @@ Con Flask iniciado mediante `bash iniciar.sh --sin-navegador`, ejecutar:
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
-PIMS_TEST_DOCUMENTAL=1 PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest tests.test_pims_documental tests_experimento -v
-.venv/bin/python validar_pims.py --repetir
+PIMS_TEST_DOCUMENTAL=1 PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest tests.test_pims_documental tests.test_experimento -v
+.venv/bin/python scripts/validar_pims.py --repetir
 ```
 
 La última orden genera cinco evaluaciones **reales con datos ficticios** y las
@@ -83,7 +83,7 @@ para resultados y límites comprobados.
 
 ## Configuración
 
-`preparar_demo.py` escribe `.env` con permisos privados y no lo sobrescribe.
+`scripts/preparar_demo.py` escribe `.env` con permisos privados y no lo sobrescribe.
 Para instalaciones existentes, conservar el archivo y los datos. Las variables
 OLLAMA_MODEL, OLLAMA_TIMEOUT y RAG_EMBED_MODEL permiten elegir los modelos locales.
 La app solo acepta la base `pims_riesgos_experimental`; ese nombre histórico se
@@ -91,7 +91,7 @@ conserva deliberadamente. No se requiere ninguna otra aplicación del repositori
 
 ## Pruebas
 
-Ver los comandos del README raíz. `pruebas_navegador.cjs` es una comprobación
+Ver los comandos del README raíz. `scripts/pruebas_navegador.cjs` es una comprobación
 opcional que necesita Playwright y una evaluación guardada; no elimina el historial.
 La tabla de comparación contrasta el mismo análisis original con su plan vigente,
 no compara dos servidores ni versiones de aplicación.
@@ -125,9 +125,8 @@ La instancia de consolidación se comprobó en `http://127.0.0.1:8185`:
 ```bash
 bash iniciar.sh --sin-navegador --port 8185
 # Otra terminal; usa la dirección anunciada si el puerto está ocupado:
-.venv/bin/python validar_pims.py --url http://127.0.0.1:8185 --salida datos/consolidacion/funcional --repetir
-PIMS_TEST_CONSOLIDACION=1 PIMS_TEST_DOCUMENTAL=1 PIMS_TEST_LECTURA=1 .venv/bin/python -m unittest discover -s tests -v
-PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest tests_experimento -v
+.venv/bin/python scripts/validar_pims.py --url http://127.0.0.1:8185 --salida datos/consolidacion/funcional --repetir
+PIMS_TEST_CONSOLIDACION=1 PIMS_TEST_DOCUMENTAL=1 PIMS_TEST_LECTURA=1 PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest discover -s tests -v
 ```
 
 Las herramientas opcionales de autoría y pruebas visuales tienen dependencias
@@ -138,7 +137,7 @@ separadas. No son necesarias para ejecutar las evaluaciones normales:
 .venv/bin/python -m mantenimiento.actualizar_soa
 .venv/bin/python -m mantenimiento.actualizar_formato_informe
 PLAYWRIGHT_BROWSERS_PATH=/tmp/pims-browsers .venv/bin/python -m playwright install chromium
-PLAYWRIGHT_BROWSERS_PATH=/tmp/pims-browsers .venv/bin/python pruebas_consolidacion_visual.py
+PLAYWRIGHT_BROWSERS_PATH=/tmp/pims-browsers .venv/bin/python scripts/pruebas_consolidacion_visual.py
 ```
 
 La prueba visual reproduce una respuesta real guardada del caso 1 y comprueba
@@ -160,7 +159,7 @@ datos/pgadmin/venv/bin/pip install pgadmin4==9.10
 Para abrirlo después de la instalación:
 
 ```bash
-.venv/bin/python visualizar_bd.py
+.venv/bin/python scripts/visualizar_bd.py
 ```
 
 Abre `http://127.0.0.1:5050`. Se configura en modo local, sin inicio de sesión

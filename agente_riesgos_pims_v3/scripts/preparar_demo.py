@@ -4,12 +4,16 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
+
+BASE = Path(__file__).resolve().parents[1]
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
 
 import psycopg
 from psycopg.conninfo import make_conninfo
 from db.admin import binario, NOMBRE, ROL, habilitar_lectura
 
-BASE=Path(__file__).resolve().parent
 DATOS=BASE/'datos'
 CLUSTER=DATOS/'postgres_demo'
 SOCKET=DATOS/'socket_demo'

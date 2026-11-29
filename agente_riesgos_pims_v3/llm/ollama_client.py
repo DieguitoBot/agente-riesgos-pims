@@ -6,6 +6,7 @@ import logging
 import requests
 
 from config import obtener_configuracion, obtener_modelo
+from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
 from prompts.riesgo_prompt import ESQUEMA_ANALISIS, construir_esquema, construir_mensajes
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,8 @@ def recuperar_analisis(texto):
 def validar_vinculos_documentales(analisis, contexto):
     """Pide reparación antes de que el reporte pierda citas inválidas al filtrarse."""
     riesgos = {r['riesgo'] for r in analisis['riesgos_identificados']}
-    descripcion = ' '.join(contexto.get('descripcion', '').casefold().split())
+    descripcion = contexto.get('descripcion', '')
+    minimo_ev = max(1, min(8, len(colapsar_espacios(descripcion))))
     for campo, origen, identificador, clave, cita_campo, maximo in (
             ('referencias_rag', 'contexto_rag', 'fuente_id', 'id', 'cita', 240),
             ('referencias_ley', 'contexto_legal', 'articulo', 'articulo', 'cita_normativa', 160),
@@ -119,16 +121,15 @@ def validar_vinculos_documentales(analisis, contexto):
         fuentes = {f[clave]: f for f in contexto.get(origen, {}).get('fragmentos', [])}
         for ref in analisis.get(campo, []):
             fuente = fuentes.get(ref[identificador])
-            cita = ' '.join(ref[cita_campo].split())
-            evidencia = ' '.join(ref['evidencia'].casefold().split())
+            cita = colapsar_espacios(ref[cita_campo])
             motivo = None
             if not fuente:
                 motivo = 'fuente no recuperada'
-            elif not 20 <= len(cita) <= maximo or cita not in ' '.join(fuente['texto'].split()):
+            elif not 20 <= len(cita) <= maximo or cita not in colapsar_espacios(fuente['texto']):
                 motivo = 'la cita no pertenece a la fuente o tiene una longitud inválida'
             elif ref['riesgo'] not in riesgos:
                 motivo = 'el nombre del riesgo no coincide con los riesgos identificados'
-            elif len(evidencia) < 8 or evidencia not in descripcion:
+            elif not evidencia_en_descripcion(ref['evidencia'], descripcion, minimo=minimo_ev):
                 motivo = 'la evidencia no es literal del escenario'
             if motivo:
                 raise OllamaError(f"Referencia inválida en {campo}: {ref[identificador]}. "
@@ -164,10 +165,10 @@ def analizar_con_ollama(contexto):
             if not isinstance(mensaje, dict):
                 raise OllamaError("Ollama devolvió una respuesta sin mensaje válido.")
             analisis = recuperar_analisis(mensaje.get("content"))
-            descripcion = " ".join(contexto.get("descripcion", "").casefold().split())
+            descripcion = contexto.get("descripcion", "")
+            minimo_ev = max(1, min(8, len(colapsar_espacios(descripcion))))
             for riesgo in analisis['riesgos_identificados']:
-                evidencia = " ".join(riesgo['evidencia'].casefold().split())
-                if len(evidencia) < 8 or evidencia not in descripcion:
+                if not evidencia_en_descripcion(riesgo['evidencia'], descripcion, minimo=minimo_ev):
                     raise OllamaError("Un riesgo contiene evidencia que no aparece literalmente en el escenario: "
                                       + json.dumps(riesgo['evidencia'], ensure_ascii=False)
                                       + ". Copia un tramo continuo del escenario, sin resumirlo ni añadir palabras.")

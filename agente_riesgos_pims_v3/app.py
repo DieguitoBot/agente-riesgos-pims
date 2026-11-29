@@ -11,12 +11,13 @@ from knowledge.documento_ley import leer_articulos, AVISO
 from knowledge.controles_iso import CONTROLES
 from db.repositorio import inventario, BaseNoDisponible
 from llm.ollama_client import consultar_estado
-from skills.evaluacion_riesgo import evaluar_riesgo
 from seguridad_documental import acceso_documental
+from skills.evaluacion_riesgo import evaluar_riesgo
 
 app = Flask(__name__)
 # El lanzador local no usa debug: recargar HTML editado sin retener plantillas antiguas.
 app.config['TEMPLATES_AUTO_RELOAD'] = True
+app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 
 
 @app.route("/")
@@ -118,10 +119,13 @@ def fuente_iso(codigo):
 
 
 @app.get('/api/fuente-ley/<numero>')
+@acceso_documental
 def fuente_ley(numero):
     try:
         articulos, huella = leer_articulos()
         articulo = articulos.get(numero)
+    except BaseNoDisponible:
+        return jsonify(error='Base documental no disponible.'), 503
     except (OSError, UnicodeError):
         articulo = None
     if not articulo:
@@ -142,8 +146,23 @@ def conflicto(error):
 
 @app.get('/api/experimento/evaluaciones')
 def historial():
+    limite_raw = request.args.get('limite', '100')
     try:
-        return jsonify(evaluaciones=gestion.listar_evaluaciones())
+        limite = int(limite_raw)
+    except ValueError:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    if limite < 1:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    try:
+        return jsonify(evaluaciones=gestion.listar_evaluaciones(limite=limite))
+    except BaseNoDisponible:
+        return jsonify(error='La base de PIMS v3 no está disponible.'), 503
+
+
+@app.get('/api/experimento/planes/<int:plan_id>/cambios')
+def historial_cambios_plan(plan_id):
+    try:
+        return jsonify(cambios=gestion.listar_cambios_plan(plan_id))
     except BaseNoDisponible:
         return jsonify(error='La base de PIMS v3 no está disponible.'), 503
 

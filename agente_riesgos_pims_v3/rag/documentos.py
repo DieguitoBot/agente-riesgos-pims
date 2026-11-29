@@ -78,10 +78,12 @@ def leer_documentos(carpeta):
         else:
             # Preservar los artículos/secciones en Markdown antes de fragmentar.
             bloques = [(None, b) for b in re.split(r'(?m)(?=^#{1,6} )', p.read_text(encoding="utf-8"))]
+        numero = 0
         for pagina, bloque in bloques:
             for s in dividir(bloque):
                 if len(s) < 180 or len(s.split()) < 25:
                     continue
+                numero += 1
                 salida.append(dict(archivo=nombre, pagina=pagina,
-                                   fragmento=len(salida) + 1, texto=s))
+                                   fragmento=numero, texto=s))
     return salida

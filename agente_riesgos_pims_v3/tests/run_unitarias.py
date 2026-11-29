@@ -18,7 +18,6 @@ def main():
     with patch('psycopg.connect', side_effect=psycopg.OperationalError('SQL real deshabilitado en unitarias')), \
          patch('requests.sessions.Session.request', side_effect=requests.ConnectionError('HTTP real deshabilitado en unitarias')):
         suite = unittest.defaultTestLoader.discover(str(raiz/'tests'))
-        suite.addTests(unittest.defaultTestLoader.loadTestsFromName('tests_experimento'))
         resultado = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if resultado.wasSuccessful() else 1
 

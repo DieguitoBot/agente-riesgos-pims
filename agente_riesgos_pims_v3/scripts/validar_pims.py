@@ -10,11 +10,14 @@ import json
 from pathlib import Path
 import subprocess
 import shutil
+import sys
 import time
 
 import requests
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[1]
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
 CASOS = [
     ('Acceso no autorizado a expedientes académicos',
      'Caso ficticio TRA-001 / ACT-001 / RIE-001: el sistema de matrícula permite acceso a expedientes académicos por permisos excesivos de cuentas de prueba. No consta revisión de permisos.', 3, 4),

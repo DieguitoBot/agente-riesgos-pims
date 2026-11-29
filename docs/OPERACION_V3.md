@@ -24,14 +24,14 @@ No se eliminan automáticamente bases locales: no están versionadas en Git.
 
 ## Instancia nueva
 
-`preparar_demo.py` crea `datos/postgres_demo`, socket privado `datos/socket_demo`
+`scripts/preparar_demo.py` crea `datos/postgres_demo`, socket privado `datos/socket_demo`
 y puerto lógico 55440, sin TCP. El lanzador reinicia este clúster si está detenido.
 Inicialmente hay un caso ficticio y corpus vacío. Carga los documentos según el
 README V3 para realizar evaluaciones fundamentadas.
 
 ## Importar un corpus histórico (opcional, una sola vez)
 
-Para quien todavía no tenga base V3, `preparar_experimento.py --env-origen /ruta/privada/origen.env`
+Para quien todavía no tenga base V3, `scripts/preparar_experimento.py --env-origen /ruta/privada/origen.env`
 lee un archivo de credenciales elegido explícitamente. La base origen debe ser
 `pims_riesgos`, en el socket `.datos/socket` de este repositorio. Crea la base V3,
 copia el corpus y verifica sus huellas. No cambia el origen ni sobrescribe `.env`.

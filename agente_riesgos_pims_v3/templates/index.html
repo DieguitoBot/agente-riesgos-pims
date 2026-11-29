@@ -103,7 +103,10 @@
                     <label class="check"><input type="checkbox" value="Académicos"> Académicos</label>
                 </fieldset>
 
-                <button type="submit">Evaluar riesgo</button>
+                <div class="acciones-formulario">
+                    <button type="submit">Evaluar riesgo</button>
+                    <button id="cancelar-analisis" type="button" class="boton-secundario" hidden>Cancelar análisis</button>
+                </div>
                 <p id="progreso-analisis" role="status" class="nota"></p>
             </form>
         </section>
@@ -213,7 +216,13 @@
         <section id="vista-historial" role="tabpanel" aria-labelledby="tab-historial" hidden>
             <section class="panel">
                 <div class="titulo-panel"><h2>Evaluaciones guardadas</h2><p>Abre una evaluación anterior para continuar el plan y conservar su análisis original.</p></div>
-                <button id="recargar-historial" type="button" class="boton-secundario">Actualizar historial</button>
+                <div class="tratamiento-herramientas">
+                    <div class="tratamiento-busqueda">
+                        <label for="buscar-historial">Buscar en el historial</label>
+                        <input id="buscar-historial" type="search" placeholder="Escenario, fecha u origen…" aria-controls="lista-historial">
+                    </div>
+                    <button id="recargar-historial" type="button" class="boton-secundario">Actualizar historial</button>
+                </div>
                 <p id="estado-historial" role="status"></p>
                 <div class="tabla-contenedor"><table class="tabla-historial" role="table">
                     <thead><tr><th scope="col">Fecha</th><th scope="col">Escenario</th><th scope="col">Riesgos</th><th scope="col">Acción</th></tr></thead>
@@ -249,6 +258,10 @@
                     <label>Probabilidad residual<select id="plan-probabilidad"><option value="">Sin reevaluar</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
                     <label>Impacto residual<select id="plan-impacto"><option value="">Sin reevaluar</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
                 </div>
+                <details class="bitacora-plan">
+                    <summary>Historial de cambios del plan</summary>
+                    <div id="cambios-plan" class="nota">Sin cambios registrados todavía.</div>
+                </details>
                 <p id="error-plan" role="alert"></p>
                 <button id="guardar-plan" type="submit">Guardar plan</button>
             </form>

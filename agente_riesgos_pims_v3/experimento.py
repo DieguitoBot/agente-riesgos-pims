@@ -78,14 +78,32 @@ def guardar_evaluacion(resultado, duracion=0, procedencia='ollama_experimental')
     return str(evaluacion)
 
 
-def listar_evaluaciones():
+def listar_evaluaciones(limite=100):
+    limite = max(1, min(int(limite), 500))
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
             filas = cur.execute('''SELECT e.id,e.creado,e.titulo,e.procedencia,
                 e.duracion_segundos,count(t.id) AS riesgos
                 FROM gestitel_experimental.evaluaciones e
                 LEFT JOIN gestitel_experimental.tratamientos t ON t.evaluacion_id=e.id
-                GROUP BY e.id ORDER BY e.creado DESC LIMIT 100''').fetchall()
+                GROUP BY e.id ORDER BY e.creado DESC LIMIT %s''', (limite,)).fetchall()
+    return serializar(filas)
+
+
+def listar_cambios_plan(plan_id, limite=50):
+    limite = max(1, min(int(limite), 200))
+    with conectar() as con:
+        with con.cursor(row_factory=dict_row) as cur:
+            existe = cur.execute(
+                'SELECT id, codigo, riesgo FROM gestitel_experimental.tratamientos WHERE id=%s',
+                (plan_id,),
+            ).fetchone()
+            if not existe:
+                raise NoEncontrado('Plan no encontrado.')
+            filas = cur.execute('''SELECT id, creado, antes, despues
+                FROM gestitel_experimental.cambios
+                WHERE tratamiento_id=%s
+                ORDER BY creado DESC, id DESC LIMIT %s''', (plan_id, limite)).fetchall()
     return serializar(filas)
 
 
@@ -180,8 +198,8 @@ def validar_plan(datos):
         if a['completada'] and not a['responsable']:
             raise ValueError('Indica quién realizó cada actividad completada.')
         salida['actividades'].append(a)
-    if estado == 'verificado' and any(not a['completada'] for a in salida['actividades']):
-        raise ValueError('Completa las actividades antes de verificar el plan.')
+    if estado == 'verificado' and (not salida['actividades'] or any(not a['completada'] for a in salida['actividades'])):
+        raise ValueError('Registra y completa al menos una actividad antes de verificar el plan.')
     salida.update(estado=estado, version=datos['version'])
     return salida
 

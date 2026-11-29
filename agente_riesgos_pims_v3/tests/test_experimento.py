@@ -164,6 +164,9 @@ class TestPersistenciaReal(unittest.TestCase):
         self.assertEqual(nuevo['version'],2)
         self.assertEqual(lab.obtener_evaluacion(self.id)['resultado'],self.r)
         self.assertEqual(self.con.execute('SELECT count(*) FROM gestitel_experimental.cambios WHERE tratamiento_id=%s',(p['id'],)).fetchone()[0],1)
+        cambios=lab.listar_cambios_plan(p['id'])
+        self.assertEqual(len(cambios),1)
+        self.assertEqual(cambios[0]['despues']['responsable'],'Equipo de ensayo')
         self.assertIn('Equipo de ensayo',lab.reporte_experimental(lab.obtener_evaluacion(self.id)))
 
     def test_edicion_con_version_antigua_no_sobrescribe(self):

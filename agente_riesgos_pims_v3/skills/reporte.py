@@ -1,13 +1,30 @@
 """Reporte exportable del análisis validado; no necesita otra llamada al modelo."""
 from mantenimiento.metricas import medir
 from datetime import datetime, timezone
+import os
+
+
+def _institucion():
+    return os.getenv('PIMS_INSTITUCION', 'UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA').strip()
+
+
+def _etiqueta_entorno():
+    return os.getenv('PIMS_ETIQUETA_ENTORNO', 'IMPLEMENTACIÓN ACADÉMICA SIMULADA · PIMS').strip()
+
+
+def _alcance_documental():
+    return os.getenv(
+        'PIMS_ALCANCE_DOCUMENTAL',
+        'Alcance documental PIMS: tres tratamientos hipotéticos de matrícula, bienestar y biblioteca. No se extrapolan hechos a toda la UNSA.',
+    ).strip()
 
 
 def generar_anexo_tecnico(r):
     ia = r['llm_disponible']
+    fecha_utc = r.get('fecha_evaluacion') or datetime.now(timezone.utc).isoformat(timespec='seconds')
     partes = ['REPORTE DE EVALUACIÓN DE RIESGOS DE PRIVACIDAD',
               'Origen: análisis de IA con validación de estructura y procedencia de citas' if ia else 'Origen: reglas locales. REPORTE IA NO DISPONIBLE.',
-              'Fecha UTC: ' + datetime.now(timezone.utc).isoformat(timespec='seconds'),
+              'Fecha UTC: ' + fecha_utc,
               'Modelo: ' + r['modelo'], 'Estado: ' + r['mensaje'],
               '\nESCENARIO', r['descripcion'], 'Rol: ' + r['rol_privacidad'],
               'Datos: ' + (', '.join(r['categorias']) or 'No declarados'),
@@ -129,7 +146,7 @@ def preparar_reporte(r):
         ('2. Objetivo y alcance',[
             'Evaluar el escenario declarado, orientar tratamiento y dejar evidencia documental para revisión académica.',
             'Alcance de esta evaluación: '+descripcion,
-            'Alcance documental PIMS: tres tratamientos hipotéticos de matrícula, bienestar y biblioteca. No se extrapolan hechos a toda la UNSA.']),
+            _alcance_documental()]),
         ('3. Tratamiento, datos y activos',[
             'Tratamiento declarado: '+ids('TRA')+'; rol: '+r.get('rol_privacidad','no_definido')+'.',
             'Activos declarados: '+ids('ACT')+'; riesgos documentales declarados: '+ids('RIE')+'.',
@@ -137,7 +154,7 @@ def preparar_reporte(r):
             'Propietario, volumen, sistemas, base jurídica y destinatarios: confirmar; no asignados automáticamente.']),
         ('4. Metodología y cálculo determinista',[
             f"Probabilidad: {r['probabilidad']}/5; impacto: {r['impacto']}/5; P × I = {r['puntaje']}/25; nivel {r['nivel']}.",
-            'Bandas académicas: 1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico. PIMS-RIE-01 revisión 0.2.',
+            'Bandas académicas: 1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico. PIMS-RIE-01 revisión 0.3.',
             'Altos/Críticos: plan y prioridad alta. La matriz no sustituye decisiones humanas ni obligaciones legales.',
             'El LLM no altera P/I, puntaje o nivel principal. La opinión IA se presenta por separado; no es medición.']),
         ('5. Riesgos y consecuencias',[
@@ -168,19 +185,21 @@ def preparar_reporte(r):
             *r.get('avisos_revision',[])]),
     ]
     return dict(codigo='PIMS-RIE-06',version=r.get('version_reporte','PIMS-RIE-06 / legado'),
+        institucion=_institucion(),etiqueta_entorno=_etiqueta_entorno(),
         identificador=r.get('evaluacion_id',r.get('experimento_id','No informado')),
         fecha=r.get('fecha_evaluacion','No informada en el registro original'),
         estado='BORRADOR CON ALERTAS' if r.get('alertas_contenido') else 'BORRADOR PARA REVISIÓN HUMANA',
         origen='Ollama local + cálculo Python + PostgreSQL' if r.get('llm_disponible') else 'Reglas locales — REPORTE IA NO DISPONIBLE',
         secciones=[dict(titulo=t,parrafos=p) for t,p in secciones],referencias=referencias,
-        riesgos=r.get('analisis_ia',{}).get('riesgos_identificados',[]))
+        riesgos=r.get('analisis_ia',{}).get('riesgos_identificados',[]),
+        indicadores=r.get('indicadores_riesgo',[]))
 
 
 @medir('reporte.txt')
 def generar_reporte(r):
     datos=preparar_reporte(r)
-    partes=['UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA',
-        'IMPLEMENTACIÓN ACADÉMICA SIMULADA · PIMS',
+    partes=[_institucion(),
+        _etiqueta_entorno(),
         'INFORME DE EVALUACIÓN Y TRATAMIENTO DE RIESGOS DE PRIVACIDAD',
         f"{datos['version']} · Evaluación {datos['identificador']}",
         'Fecha UTC: '+datos['fecha'],'Estado: '+datos['estado'],'Origen: '+datos['origen']]

@@ -23,7 +23,7 @@ GRUPOS = {
  'A.3': (3, ['Políticas de seguridad','Roles de seguridad','Clasificación de información','Etiquetado de información',
             'Transferencia de información','Gestión de identidades','Permisos de acceso','Seguridad en acuerdos con proveedores',
             'Preparación para incidentes','Respuesta a incidentes','Requisitos legales y contractuales','Protección de registros',
-            'Revisión independiente','Revisión de políticas de seguridad','Sensibilización y formación','Confidencialidad',
+            'Revisión independiente','Cumplimiento de políticas y estándares de seguridad','Sensibilización y formación','Confidencialidad',
             'Protección de puestos y pantallas','Medios de almacenamiento','Disposición de equipos','Dispositivos de usuario',
             'Autenticación segura','Respaldos','Registro de eventos','Criptografía','Seguridad del ciclo de desarrollo',
             'Requisitos de seguridad de aplicaciones','Arquitectura segura','Desarrollo externo','Datos de prueba']),

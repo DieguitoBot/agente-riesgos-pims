@@ -34,7 +34,7 @@ def conectar(admin=False):
         raise BaseNoDisponible('Instala las dependencias PostgreSQL de requirements.txt.') from exc
     try:
         load_dotenv(Path(__file__).resolve().parents[1] / '.env', override=False)
-        variable = 'PIMS_DATABASE_ADMIN_URL' if admin else 'PIMS_DATABASE_URL'
+        variable = 'PIMS_DATABASE_URL'
         url = os.getenv(variable)
         if not url:
             raise BaseNoDisponible(f'Configura {variable} para la base exclusiva del agente.')

@@ -4,6 +4,33 @@
 con Ollama local, recuperación documental desde PostgreSQL, planes de tratamiento,
 actividades, historial de cambios y exportación de reportes y CSV.
 
+## Estructura del proyecto
+
+```text
+agente-riesgos-pims/
+├── README.md
+├── CONTRIBUTING.md
+├── docs/                          # Documentación de operación, validación y mejoras
+└── agente_riesgos_pims_v3/        # Aplicación única operativa (Flask + PostgreSQL + Ollama)
+    ├── app.py                     # API HTTP y rutas web
+    ├── config.py                  # Configuración validada desde .env / entorno
+    ├── experimento.py             # Persistencia de evaluaciones, planes y bitácora
+    ├── demo.py                    # Caso ficticio de demostración sin IA
+    ├── iniciar.sh / iniciar_local.py
+    ├── db/                        # Esquemas SQL, repositorio y migración del corpus
+    ├── knowledge/                 # Catálogo ISO (78 controles), Ley 29733, SoA y normalización
+    ├── llm/                       # Cliente Ollama local
+    ├── prompts/                   # Contrato JSON Schema y prompt de evaluación
+    ├── rag/                       # Fragmentación, embeddings y recuperación híbrida
+    ├── skills/                    # Evaluación determinista/híbrida, coherencia y reportes
+    ├── mantenimiento/             # Utilidades de autoría documental y auditoría
+    ├── scripts/                   # Scripts de preparación, diagnóstico, visor BD y validación E2E
+    ├── ejemplos/                  # Payloads JSON de ejemplo
+    ├── docs/                      # Guías técnicas de V3 (PROMPT_SKILL, RAG, VALIDACION)
+    ├── templates/ & static/       # Interfaz web y vista de impresión A4
+    └── tests/                     # Suite unificada de pruebas unitarias e integración
+```
+
 ## Instalación nueva en Ubuntu
 
 ```bash
@@ -11,7 +38,7 @@ sudo apt install python3-venv postgresql
 cd agente_riesgos_pims_v3
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt -r requirements-rag.txt
-.venv/bin/python preparar_demo.py
+.venv/bin/python scripts/preparar_demo.py
 bash iniciar.sh
 ```
 
@@ -49,8 +76,7 @@ Desde `agente_riesgos_pims_v3`:
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python -m unittest tests_experimento -v
-PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest tests_experimento -v
+PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest tests.test_experimento -v
 node --check static/js/app.js
 node --check static/js/experimento.js
 ```

@@ -4,14 +4,17 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import sys
+
+BASE = Path(__file__).resolve().parents[1]
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
+RAIZ = BASE.parent
 
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from dotenv import dotenv_values
-
-BASE = Path(__file__).resolve().parent
-RAIZ = BASE.parent
 from db.admin import binario, NOMBRE, ROL
 
 

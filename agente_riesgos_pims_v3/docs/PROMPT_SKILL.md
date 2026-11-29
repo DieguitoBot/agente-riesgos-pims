@@ -51,7 +51,7 @@ confirmados. El catálogo es parcial y no sustituye la norma autorizada.
 valida la respuesta. `skills/evaluacion_riesgo.py` implementa el proceso y el
 respaldo. `knowledge/controles_iso.py` mantiene los códigos y fuentes.
 Se usa el escenario suministrado, las fuentes importadas en PostgreSQL mediante
-recuperación temática, un catálogo parcial estático de 13 controles y recuperación
+recuperación temática, un catálogo de 78 controles de ISO/IEC 27701:2025 y recuperación
 híbrida con embeddings y términos sobre los fragmentos de la base. La interfaz
 persiste evaluaciones con IA, planes y actividades, conserva su historial y
 exporta texto y CSV. La integración con otros agentes se realiza desde un
