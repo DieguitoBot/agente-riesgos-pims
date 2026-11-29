@@ -1,5 +1,6 @@
 let evaluacionActual = null;
 let planEnEdicion = null;
+let historialEvaluaciones = [];
 const estadosPlan = {propuesto: "Propuesto", en_revision: "En revisión", aprobado: "Aprobado", en_curso: "En curso", verificado: "Verificado", descartado: "Descartado"};
 
 async function solicitarGestion(url, opciones) {
@@ -15,44 +16,64 @@ function reiniciarGestion() {
     document.getElementById("panel-comparacion").hidden = true;
 }
 
-async function cargarHistorial() {
+function renderizarHistorial() {
     const estado = document.getElementById("estado-historial");
     const cuerpo = document.getElementById("lista-historial");
+    const consulta = (document.getElementById("buscar-historial").value || "").trim().toLocaleLowerCase("es");
+    cuerpo.replaceChildren();
+    let visibles = 0;
+    for (const item of historialEvaluaciones) {
+        const fechaTexto = new Date(item.creado).toLocaleString("es");
+        const origenTexto = ({referencia_aprobada: "Referencia de la versión aprobada", demostracion: "Demostración ficticia sin IA"})[item.procedencia] || "Evaluación con IA";
+        if (consulta && ![fechaTexto, item.titulo, origenTexto, String(item.riesgos)].some(v => String(v || "").toLocaleLowerCase("es").includes(consulta))) {
+            continue;
+        }
+        visibles++;
+        const fila = document.createElement("tr");
+        fila.setAttribute("role", "row");
+        for (const [titulo, valor] of [["Fecha", fechaTexto], ["Escenario", item.titulo], ["Riesgos", item.riesgos]]) {
+            const celda = document.createElement("td"); celda.dataset.label = titulo; celda.setAttribute("role", "cell");
+            celda.textContent = valor;
+            if (titulo === "Escenario") {
+                const origen = document.createElement("small"); origen.className = "origen-ensayo";
+                origen.textContent = origenTexto;
+                celda.appendChild(origen);
+            }
+            fila.appendChild(celda);
+        }
+        const celda = document.createElement("td"); celda.dataset.label="Acción"; celda.setAttribute("role","cell");
+        const abrir = document.createElement("button"); abrir.type = "button"; abrir.textContent = "Abrir evaluación"; abrir.dataset.evaluacionId = item.id;
+        abrir.addEventListener("click", async () => {
+            abrir.disabled = true;
+            try {
+                const detalle = await solicitarGestion(`/api/experimento/evaluaciones/${item.id}`);
+                document.getElementById("descripcion").value = detalle.resultado.descripcion;
+                document.getElementById("probabilidad").value = detalle.resultado.probabilidad;
+                document.getElementById("impacto").value = detalle.resultado.impacto;
+                document.getElementById("rol_privacidad").value = detalle.resultado.rol_privacidad;
+                document.querySelectorAll('fieldset input[type="checkbox"]').forEach(c => { c.checked = detalle.resultado.categorias.includes(c.value); });
+                presentarResultado({...detalle.resultado, experimento_id: item.id});
+                cambiarPestana("medidas", true);
+            } catch (error) { estado.textContent = error.message; }
+            finally { abrir.disabled = false; }
+        });
+        celda.appendChild(abrir); fila.appendChild(celda); cuerpo.appendChild(fila);
+    }
+    if (!historialEvaluaciones.length) {
+        estado.textContent = "Todavía no hay evaluaciones. Genera un análisis para iniciar la comparación.";
+    } else if (consulta) {
+        estado.textContent = `Mostrando ${visibles} de ${historialEvaluaciones.length} evaluaciones guardadas.`;
+    } else {
+        estado.textContent = `${historialEvaluaciones.length} evaluaciones guardadas.`;
+    }
+}
+
+async function cargarHistorial() {
+    const estado = document.getElementById("estado-historial");
     try {
         const datos = await solicitarGestion("/api/experimento/evaluaciones");
-        cuerpo.replaceChildren();
-        for (const item of datos.evaluaciones) {
-            const fila = document.createElement("tr");
-            fila.setAttribute("role", "row");
-            for (const [titulo, valor] of [["Fecha", new Date(item.creado).toLocaleString("es")], ["Escenario", item.titulo], ["Riesgos", item.riesgos]]) {
-                const celda = document.createElement("td"); celda.dataset.label = titulo; celda.setAttribute("role", "cell");
-                celda.textContent = valor;
-                if (titulo === "Escenario") {
-                    const origen = document.createElement("small"); origen.className = "origen-ensayo";
-                    origen.textContent = ({referencia_aprobada: "Referencia de la versión aprobada", demostracion: "Demostración ficticia sin IA"})[item.procedencia] || "Evaluación con IA";
-                    celda.appendChild(origen);
-                }
-                fila.appendChild(celda);
-            }
-            const celda = document.createElement("td"); celda.dataset.label="Acción"; celda.setAttribute("role","cell");
-            const abrir = document.createElement("button"); abrir.type = "button"; abrir.textContent = "Abrir evaluación"; abrir.dataset.evaluacionId = item.id;
-            abrir.addEventListener("click", async () => {
-                abrir.disabled = true;
-                try {
-                    const detalle = await solicitarGestion(`/api/experimento/evaluaciones/${item.id}`);
-                    document.getElementById("descripcion").value = detalle.resultado.descripcion;
-                    document.getElementById("probabilidad").value = detalle.resultado.probabilidad;
-                    document.getElementById("impacto").value = detalle.resultado.impacto;
-                    document.getElementById("rol_privacidad").value = detalle.resultado.rol_privacidad;
-                    document.querySelectorAll('fieldset input[type="checkbox"]').forEach(c => { c.checked = detalle.resultado.categorias.includes(c.value); });
-                    presentarResultado({...detalle.resultado, experimento_id: item.id});
-                    cambiarPestana("medidas", true);
-                } catch (error) { estado.textContent = error.message; }
-                finally { abrir.disabled = false; }
-            });
-            celda.appendChild(abrir); fila.appendChild(celda); cuerpo.appendChild(fila);
-        }
-        estado.textContent = datos.evaluaciones.length ? `${datos.evaluaciones.length} evaluaciones guardadas.` : "Todavía no hay evaluaciones. Genera un análisis para iniciar la comparación.";
+        historialEvaluaciones = datos.evaluaciones || [];
+        renderizarHistorial();
     } catch (error) { estado.textContent = error.message; }
 }
 
@@ -146,6 +167,33 @@ function agregarActividad(actividad = {}) {
     document.getElementById("lista-actividades").appendChild(fila);
 }
 
+async function cargarCambiosPlan(planId) {
+    const contenedor = document.getElementById("cambios-plan");
+    contenedor.textContent = "Cargando historial de cambios…";
+    try {
+        const datos = await solicitarGestion(`/api/experimento/planes/${planId}/cambios`);
+        const cambios = datos.cambios || [];
+        contenedor.replaceChildren();
+        if (!cambios.length) {
+            contenedor.textContent = "Sin cambios registrados todavía.";
+            return;
+        }
+        const lista = document.createElement("ul");
+        for (const item of cambios) {
+            const li = document.createElement("li");
+            const estadoAntes = estadosPlan[item.antes?.estado] || item.antes?.estado || "—";
+            const estadoDespues = estadosPlan[item.despues?.estado] || item.despues?.estado || "—";
+            const resp = item.despues?.responsable || "sin asignar";
+            const ver = item.despues?.version ?? "?";
+            li.textContent = `${new Date(item.creado).toLocaleString("es")} · v${ver} · ${estadoAntes} → ${estadoDespues} · Responsable: ${resp}`;
+            lista.appendChild(li);
+        }
+        contenedor.appendChild(lista);
+    } catch (error) {
+        contenedor.textContent = error.message;
+    }
+}
+
 function abrirPlan(plan) {
     planEnEdicion = plan;
     document.getElementById("titulo-editar-plan").textContent = `Editar ${plan.codigo}`;
@@ -154,6 +202,7 @@ function abrirPlan(plan) {
     for (const [id,campo] of Object.entries(campos)) document.getElementById(`plan-${id}`).value=plan[campo] ?? "";
     document.getElementById("lista-actividades").replaceChildren(); plan.actividades.forEach(agregarActividad);
     document.getElementById("error-plan").textContent="";
+    void cargarCambiosPlan(plan.id);
     document.getElementById("dialogo-plan").showModal();
 }
 
@@ -179,4 +228,5 @@ document.getElementById("form-plan").addEventListener("submit", async evento => 
 document.getElementById("agregar-actividad").addEventListener("click",() => agregarActividad());
 document.getElementById("cerrar-plan").addEventListener("click",() => document.getElementById("dialogo-plan").close());
 document.getElementById("recargar-historial").addEventListener("click",cargarHistorial);
+document.getElementById("buscar-historial").addEventListener("input",renderizarHistorial);
 void cargarHistorial();

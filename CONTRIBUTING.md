@@ -7,10 +7,10 @@ de riesgos, sin implementar las responsabilidades de otros agentes.
 
 | Integrante | Área | Archivos principales |
 | --- | --- | --- |
-| 1 | Identidad, instrucciones y contrato | `PROMPT_SKILL.md`, `prompts/` |
+| 1 | Identidad, instrucciones y contrato | `docs/PROMPT_SKILL.md`, `prompts/` |
 | 2 | Evaluación, validación y reporte | `skills/`, `llm/`, `config.py` |
-| 3 | API e interfaz | `app.py`, `templates/`, `static/`, lanzadores |
-| 4 | Conocimiento, casos y documentación | `knowledge/`, `tests/`, `docs/` |
+| 3 | API e interfaz | `app.py`, `templates/`, `static/`, `iniciar.sh`, `scripts/` |
+| 4 | Conocimiento, casos y documentación | `knowledge/`, `tests/`, `docs/`, `ejemplos/` |
 
 Las rutas de código son relativas a `agente_riesgos_pims_v3/`. Esta tabla recoge
 la división propuesta, no atribuye tareas ya aceptadas por personas concretas.

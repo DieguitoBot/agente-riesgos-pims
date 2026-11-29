@@ -22,7 +22,7 @@ def preparar():
     rutas += sorted((BASE / 'knowledge/documentos/pims_unsa').glob('*.docx'))
     rutas += [RAIZ / n for n in ('Contexto.txt','InstruccionesAgente','ESTADO_VALIDACION.md','README.md','CONTRIBUTING.md')]
     rutas += sorted((RAIZ / 'docs').glob('*.md'))
-    rutas += sorted(BASE.glob('*.md')) + sorted((BASE / 'knowledge').glob('*.md'))
+    rutas += sorted(BASE.glob('*.md')) + sorted((BASE / 'docs').glob('*.md')) + sorted((BASE / 'knowledge').glob('*.md'))
     rutas += sorted(BASE.glob('reporte_*.txt')) + sorted(RAIZ.glob('Captura desde *.png'))
     fragmentos_rag = leer_documentos(BASE / 'knowledge/documentos')
     salida, codigos_pims = [], {}

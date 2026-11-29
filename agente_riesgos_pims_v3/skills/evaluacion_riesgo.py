@@ -10,6 +10,7 @@ from knowledge.documento_ley import recuperar_contexto_legal, validar_referencia
 from skills.reporte import generar_reporte
 from skills.revision_contenido import revisar_contenido
 from knowledge.evidencia_rag import validar_citas_rag
+from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
 from llm.ollama_client import OllamaError, analizar_con_ollama
 
 
@@ -328,7 +329,7 @@ def _complementar(analisis, contexto, disponible):
     fragmentos = {f['control']: f for f in contexto.get('contexto_documental', {}).get('fragmentos', [])}
     for campo, destino in [('referencias_iso', referencias), ('indicadores_riesgo', indicadores)]:
         for item in analisis.get(campo, []) if disponible else []:
-            if item['evidencia'].casefold() not in contexto['descripcion'].casefold() or item['riesgo'] not in riesgos:
+            if not evidencia_en_descripcion(item['evidencia'], contexto['descripcion']) or item['riesgo'] not in riesgos:
                 avisos.append('Se omitió un detalle sin evidencia literal o sin vínculo a un riesgo identificado.')
                 continue
             if campo == 'referencias_iso':
@@ -337,8 +338,8 @@ def _complementar(analisis, contexto, disponible):
                     avisos.append('Se omitió un control fuera del catálogo 2025 o del rol seleccionado.')
                     continue
                 fragmento = fragmentos.get(item['control'])
-                cita = ' '.join(item.get('cita_normativa', '').split())
-                if not fragmento or len(cita) < 20 or cita not in ' '.join(fragmento['texto'].split()):
+                cita = colapsar_espacios(item.get('cita_normativa', ''))
+                if not fragmento or len(cita) < 20 or cita not in colapsar_espacios(fragmento['texto']):
                     avisos.append('Se omitió una referencia sin cita verificable en el Markdown recuperado.')
                     continue
                 control = dict(control, fuente='/api/fuente-iso/' + item['control'],

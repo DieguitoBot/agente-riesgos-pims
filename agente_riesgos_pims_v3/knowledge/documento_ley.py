@@ -3,19 +3,29 @@ import hashlib
 import re
 from pathlib import Path
 from knowledge.documento_iso import normalizar
+from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
 
 DOCUMENTO = Path(__file__).resolve().parents[2] / 'Ley-29733.md'
 TEMAS = {
+    '2': ['sensible', 'salud', 'biometric', 'socioeconomic'],
     '5': ['consentimiento', 'autorizacion'],
-    '6': ['finalidad', 'publicidad', 'marketing'],
-    '7': ['excesiv', 'innecesari', 'recolecta', 'recopila'],
-    '8': ['conserva', 'retencion', 'sin plazo', 'indefinid', 'actualiza'],
-    '9': ['acceso', 'permis', 'publico', 'cifrad', 'contrasena', 'respaldo'],
+    '6': ['finalidad', 'proposito', 'publicidad', 'marketing'],
+    '7': ['excesiv', 'innecesari', 'recolecta', 'recopila', 'minimiza'],
+    '8': ['conserva', 'retencion', 'sin plazo', 'indefinid', 'actualiza', 'exactitud'],
+    '9': ['acceso', 'permis', 'publico', 'cifrad', 'contrasena', 'respaldo', 'seguridad'],
     '11': ['internacional', 'extranjero', 'transfronteriz'],
-    '16': ['seguridad', 'acceso', 'autentic', 'cifrad', 'respaldo'],
-    '17': ['comparte', 'compartid', 'divulga', 'enlace publico', 'correo'],
-    '18': ['informa', 'aviso', 'consentimiento'],
-    '20': ['rectifica', 'supresion', 'solicitud', 'derechos'],
+    '13': ['sensible', 'salud', 'biometric', 'menor', 'nino', 'adolescente'],
+    '15': ['internacional', 'extranjero', 'transfronteriz'],
+    '16': ['seguridad', 'acceso', 'autentic', 'cifrad', 'respaldo', 'copia', 'perdida', 'incidente', 'brecha'],
+    '17': ['comparte', 'compartid', 'divulga', 'enlace publico', 'correo', 'confidencial', 'tercero'],
+    '18': ['informa', 'aviso', 'politica de privacidad', 'consentimiento'],
+    '19': ['acceso del titular', 'solicitud', 'derechos', 'arco', 'copia de datos'],
+    '20': ['rectifica', 'supresion', 'cancelacion', 'solicitud', 'derechos', 'arco', 'elimina'],
+    '21': ['suministro', 'tercero', 'cesion'],
+    '22': ['oposicion', 'oponer', 'marketing', 'publicidad', 'derechos', 'arco'],
+    '23': ['automatizad', 'perfilado', 'algoritmo'],
+    '28': ['banco de datos', 'inscripcion', 'registro nacional', 'obligacion'],
+    '30': ['encargado', 'proveedor', 'subcontrat', 'contrato'],
 }
 AVISO = ('Texto aportado por el usuario, pendiente de cotejo con una versión oficial consolidada. '
          'Contiene concordancias históricas al reglamento de 2013; no se usan como normativa vigente. '
@@ -54,9 +64,9 @@ def recuperar_contexto_legal(descripcion):
     candidatos = [(sum(p in texto for p in palabras), numero)
                   for numero, palabras in TEMAS.items() if numero in articulos]
     candidatos.sort(key=lambda par: (-par[0], int(par[1])))
-    elegidos = [numero for puntos, numero in candidatos if puntos]
+    elegidos = [numero for puntos, numero in candidatos if puntos][:8]
     # El artículo 14 da contexto a las excepciones al consentimiento, sin proponer una brecha adicional.
-    if '5' in elegidos and '14' in articulos:
+    if '5' in elegidos and '14' in articulos and '14' not in elegidos:
         elegidos.append('14')
     fragmentos = [dict(articulos[n], texto=articulos[n]['texto'][:1800],
                       truncado=len(articulos[n]['texto']) > 1800) for n in elegidos]
@@ -70,13 +80,12 @@ def validar_referencias(analisis, contexto, disponible):
     riesgos = {r['riesgo'] for r in analisis['riesgos_identificados']}
     for item in analisis.get('referencias_ley', []) if disponible else []:
         fragmento = fragmentos.get(item['articulo'])
-        cita = ' '.join(item['cita_normativa'].split())
+        cita = colapsar_espacios(item['cita_normativa'])
         if (not fragmento or not 20 <= len(cita) <= 160
-                or cita not in ' '.join(fragmento['texto'].split())
-                or cita in (' '.join(fragmento['texto'].splitlines()[0].split()), fragmento['titulo'])
+                or cita not in colapsar_espacios(fragmento['texto'])
+                or cita in (colapsar_espacios(fragmento['texto'].splitlines()[0]), fragmento['titulo'])
                 or item['riesgo'] not in riesgos
-                or not item['evidencia'].strip()
-                or item['evidencia'].casefold() not in contexto['descripcion'].casefold()):
+                or not evidencia_en_descripcion(item['evidencia'], contexto['descripcion'])):
             avisos.append('Se omitió una referencia legal sin artículo recuperado, cita verificable o hecho vinculado al riesgo.')
             continue
         referencias.append(dict(item, titulo=fragmento['titulo'], archivo=fragmento['archivo'],

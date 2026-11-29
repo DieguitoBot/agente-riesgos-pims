@@ -100,6 +100,8 @@ def fuente_iso(codigo):
         else:
             secciones, huella = leer_secciones()
             fragmento = secciones.get(seccion)
+    except BaseNoDisponible:
+        return jsonify(error='Base documental no disponible.'), 503
     except (OSError, UnicodeError, StopIteration):
         fragmento = None
     if not fragmento:
@@ -116,6 +118,8 @@ def fuente_ley(numero):
     try:
         articulos, huella = leer_articulos()
         articulo = articulos.get(numero)
+    except BaseNoDisponible:
+        return jsonify(error='Base documental no disponible.'), 503
     except (OSError, UnicodeError):
         articulo = None
     if not articulo:
@@ -136,8 +140,23 @@ def conflicto(error):
 
 @app.get('/api/experimento/evaluaciones')
 def historial():
+    limite_raw = request.args.get('limite', '100')
     try:
-        return jsonify(evaluaciones=gestion.listar_evaluaciones())
+        limite = int(limite_raw)
+    except ValueError:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    if limite < 1:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    try:
+        return jsonify(evaluaciones=gestion.listar_evaluaciones(limite=limite))
+    except BaseNoDisponible:
+        return jsonify(error='La base de PIMS v3 no está disponible.'), 503
+
+
+@app.get('/api/experimento/planes/<int:plan_id>/cambios')
+def historial_cambios_plan(plan_id):
+    try:
+        return jsonify(cambios=gestion.listar_cambios_plan(plan_id))
     except BaseNoDisponible:
         return jsonify(error='La base de PIMS v3 no está disponible.'), 503
 

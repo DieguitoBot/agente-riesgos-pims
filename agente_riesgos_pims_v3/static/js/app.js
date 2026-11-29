@@ -1,6 +1,7 @@
 const form = document.getElementById("formRiesgo");
 const resultado = document.getElementById("resultado");
 let ultimoResultado = null;
+let controladorEvaluacion = null;
 const errorBox = document.getElementById("error");
 
 function listaSeleccionada() {
@@ -31,8 +32,11 @@ form.addEventListener("submit", async (evento) => {
     errorBox.classList.add("oculto");
 
     const boton = form.querySelector('button[type="submit"]');
+    const cancelar = document.getElementById("cancelar-analisis");
     boton.disabled = true;
     boton.textContent = "Analizando…";
+    cancelar.hidden = false;
+    controladorEvaluacion = new AbortController();
     const progreso = document.getElementById("progreso-analisis");
     const inicio = Date.now();
     progreso.textContent = "Esperando el análisis completo de Ollama. La carga del modelo y la lectura de la ISO pueden tardar varios minutos.";
@@ -57,7 +61,8 @@ form.addEventListener("submit", async (evento) => {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify(datos)
+            body: JSON.stringify(datos),
+            signal: controladorEvaluacion.signal
         });
 
         const contenido = await respuesta.json();
@@ -71,17 +76,24 @@ form.addEventListener("submit", async (evento) => {
         await cargarHistorial();
 
     } catch (error) {
-        document.getElementById("resumen-estado").textContent = "Sin resultado";
+        const cancelado = error.name === "AbortError";
+        document.getElementById("resumen-estado").textContent = cancelado ? "Cancelado" : "Sin resultado";
         cambiarPestana("evaluacion", true);
-        errorBox.textContent = error.message;
+        errorBox.textContent = cancelado ? "Evaluación cancelada por el usuario." : error.message;
         errorBox.classList.remove("oculto");
     } finally {
         clearInterval(temporizador);
+        controladorEvaluacion = null;
+        cancelar.hidden = true;
         progreso.textContent = "";
         boton.disabled = false;
         document.getElementById("modelo").disabled = false;
         boton.textContent = "Evaluar riesgo";
     }
+});
+
+document.getElementById("cancelar-analisis").addEventListener("click", () => {
+    if (controladorEvaluacion) controladorEvaluacion.abort();
 });
 
 

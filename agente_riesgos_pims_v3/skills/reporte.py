@@ -1,12 +1,29 @@
 """Reporte exportable del análisis validado; no necesita otra llamada al modelo."""
 from datetime import datetime, timezone
+import os
+
+
+def _institucion():
+    return os.getenv('PIMS_INSTITUCION', 'UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA').strip()
+
+
+def _etiqueta_entorno():
+    return os.getenv('PIMS_ETIQUETA_ENTORNO', 'IMPLEMENTACIÓN ACADÉMICA SIMULADA · PIMS').strip()
+
+
+def _alcance_documental():
+    return os.getenv(
+        'PIMS_ALCANCE_DOCUMENTAL',
+        'Alcance documental PIMS: tres tratamientos hipotéticos de matrícula, bienestar y biblioteca. No se extrapolan hechos a toda la UNSA.',
+    ).strip()
 
 
 def generar_anexo_tecnico(r):
     ia = r['llm_disponible']
+    fecha_utc = r.get('fecha_evaluacion') or datetime.now(timezone.utc).isoformat(timespec='seconds')
     partes = ['REPORTE DE EVALUACIÓN DE RIESGOS DE PRIVACIDAD',
               'Origen: análisis de IA con validación de estructura y procedencia de citas' if ia else 'Origen: reglas locales. REPORTE IA NO DISPONIBLE.',
-              'Fecha UTC: ' + datetime.now(timezone.utc).isoformat(timespec='seconds'),
+              'Fecha UTC: ' + fecha_utc,
               'Modelo: ' + r['modelo'], 'Estado: ' + r['mensaje'],
               '\nESCENARIO', r['descripcion'], 'Rol: ' + r['rol_privacidad'],
               'Datos: ' + (', '.join(r['categorias']) or 'No declarados'),
@@ -128,7 +145,7 @@ def preparar_reporte(r):
         ('2. Objetivo y alcance',[
             'Evaluar el escenario declarado, orientar tratamiento y dejar evidencia documental para revisión académica.',
             'Alcance de esta evaluación: '+descripcion,
-            'Alcance documental PIMS: tres tratamientos hipotéticos de matrícula, bienestar y biblioteca. No se extrapolan hechos a toda la UNSA.']),
+            _alcance_documental()]),
         ('3. Tratamiento, datos y activos',[
             'Tratamiento declarado: '+ids('TRA')+'; rol: '+r.get('rol_privacidad','no_definido')+'.',
             'Activos declarados: '+ids('ACT')+'; riesgos documentales declarados: '+ids('RIE')+'.',
@@ -177,8 +194,8 @@ def preparar_reporte(r):
 
 def generar_reporte(r):
     datos=preparar_reporte(r)
-    partes=['UNIVERSIDAD NACIONAL DE SAN AGUSTÍN DE AREQUIPA',
-        'IMPLEMENTACIÓN ACADÉMICA SIMULADA · PIMS',
+    partes=[_institucion(),
+        _etiqueta_entorno(),
         'INFORME DE EVALUACIÓN Y TRATAMIENTO DE RIESGOS DE PRIVACIDAD',
         f"{datos['version']} · Evaluación {datos['identificador']}",
         'Fecha UTC: '+datos['fecha'],'Estado: '+datos['estado'],'Origen: '+datos['origen']]

@@ -5,13 +5,18 @@ import logging
 import sys
 import time
 from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[1]
+if str(BASE) not in sys.path:
+    sys.path.insert(0, str(BASE))
+
 from skills.evaluacion_riesgo import evaluar_riesgo
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--modelo', help='Modelo local instalado; por defecto OLLAMA_MODEL.')
-    parser.add_argument('--entrada', type=Path, default=Path(__file__).with_name('ejemplo_solicitud.json'))
+    parser.add_argument('--entrada', type=Path, default=BASE / 'ejemplos/ejemplo_solicitud.json')
     parser.add_argument('--salida', type=Path, default=Path('reporte_ia.txt'))
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format='%(asctime)s %(message)s')

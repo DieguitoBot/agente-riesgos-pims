@@ -140,18 +140,29 @@ def hechos_citables(descripcion):
 
 
 def citas_disponibles(fragmentos, maximo):
-    """Opciones literales breves para impedir citas inventadas o demasiado largas."""
+    """Opciones literales breves sin partir palabras para impedir citas inventadas o truncadas."""
     citas = []
     for fragmento in fragmentos:
         for linea in fragmento.get('texto', '').splitlines():
             if linea.lstrip().startswith(('#', '<!--', 'CONCORDANCIAS:')):
                 continue
             for frase in re.split(r'(?<=[.;:])\s+', ' '.join(linea.split())):
-                # Una cita puede ser un tramo literal, sin puntos suspensivos añadidos.
-                for inicio in range(0, len(frase), maximo):
-                    cita = frase[inicio:inicio + maximo].strip()
+                inicio = 0
+                largo = len(frase)
+                while inicio < largo:
+                    fin = min(inicio + maximo, largo)
+                    if fin < largo:
+                        espacio = frase.rfind(' ', inicio + 20, fin + 1)
+                        if espacio > inicio:
+                            fin = espacio
+                    cita = frase[inicio:fin].strip()
                     if len(cita) >= 20:
                         citas.append(cita)
+                    if fin >= largo:
+                        break
+                    inicio = fin
+                    while inicio < largo and frase[inicio] == ' ':
+                        inicio += 1
     return list(dict.fromkeys(citas))
 
 

@@ -164,7 +164,7 @@ def recuperar_contexto_rag(consulta, k=12, incluir_metodologia=False):
                         metodo = 'semántica + términos sobre PostgreSQL'
                 except (RequestException, OSError, ValueError, RuntimeError):
                     metodo = 'términos BM25 sobre PostgreSQL (embeddings no disponibles)'
-        datos = seleccionar(ampliar_consulta(consulta), fragmentos, semanticos, k, incluir_metodologia)
+        datos = seleccionar(consulta, fragmentos, semanticos, k, incluir_metodologia)
         for dato in datos:
             dato['metodo'] = metodo
     except BaseNoDisponible:

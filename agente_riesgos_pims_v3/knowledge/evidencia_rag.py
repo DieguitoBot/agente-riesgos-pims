@@ -1,8 +1,5 @@
 """Valida procedencia literal; la relación semántica sigue requiriendo revisión."""
-
-
-def normalizar(texto):
-    return " ".join(texto.split())
+from knowledge.normalizacion import colapsar_espacios as normalizar, evidencia_en_descripcion
 
 
 def validar_citas_rag(analisis, contexto):
@@ -12,10 +9,9 @@ def validar_citas_rag(analisis, contexto):
     for item in analisis.get('referencias_rag', []):
         f = fuentes.get(item.get('fuente_id'))
         cita = normalizar(item.get('cita', ''))
-        evidencia = normalizar(item.get('evidencia', ''))
         if (not f or not 20 <= len(cita) <= 240 or cita not in normalizar(f['texto'])
-                or item.get('riesgo') not in riesgos or len(evidencia) < 8
-                or evidencia.casefold() not in normalizar(contexto['descripcion']).casefold()
+                or item.get('riesgo') not in riesgos
+                or not evidencia_en_descripcion(item.get('evidencia', ''), contexto['descripcion'], minimo=8)
                 or not item.get('aplicacion', '').strip()):
             avisos.append('Se omitió una relación RAG sin cita literal, fuente recuperada o hecho del escenario.')
             continue

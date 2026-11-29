@@ -1,7 +1,7 @@
 const {chromium} = require('playwright');
 const fs = require('fs');
 const base=process.env.PIMS_LAB_URL || 'http://127.0.0.1:8180';
-const destino=require('path').join(__dirname,'datos');
+const destino=require('path').join(__dirname,'..','datos');
 const assert=(cond,m)=>{if(!cond) throw new Error(m);};
 (async()=>{
  const browser=await chromium.launch({headless:true});

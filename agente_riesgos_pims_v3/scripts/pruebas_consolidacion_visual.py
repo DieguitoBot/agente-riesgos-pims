@@ -7,7 +7,7 @@ import argparse
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-BASE=Path(__file__).resolve().parent
+BASE=Path(__file__).resolve().parents[1]
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--url',default='http://127.0.0.1:8185');args=p.parse_args()
