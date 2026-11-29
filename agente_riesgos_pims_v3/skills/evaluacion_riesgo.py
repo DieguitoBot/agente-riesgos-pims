@@ -238,7 +238,7 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
         estado='Borrador académico; decisiones y aprobación pendientes')
     resultado['metodologia'] = dict(formula='P × I', bandas='1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico',
         aceptacion='Pendiente de decisión humana; altos y críticos requieren plan y revisión prioritaria.',
-        origen='Método académico V3; PIMS-RIE-01 revisión 0.2. No impuesto por ISO.')
+        origen='Método académico V3; PIMS-RIE-01 revisión 0.3. No impuesto por ISO.')
     contexto['contexto_documental'] = documento
     resultado['documentacion_iso'] = {k: v for k, v in documento.items() if k != 'fragmentos'}
     resultado['documentacion_iso']['secciones'] = [

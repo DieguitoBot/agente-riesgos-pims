@@ -33,7 +33,7 @@ def leer_docx(ruta):
             if not texto:
                 continue
             parrafos.append(texto)
-            if re.match(r'^\d+\.\s', texto):
+            if re.match(r'^\d+(?:\.\d+)?\.?\s+[A-ZÁÉÍÓÚÑ]', texto):
                 seccion = texto
             bloques.append(dict(texto=texto, seccion=seccion,
                                 localizador=f'cuerpo/{posicion}/parrafo'))

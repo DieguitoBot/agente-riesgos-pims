@@ -154,7 +154,7 @@ def preparar_reporte(r):
             'Propietario, volumen, sistemas, base jurídica y destinatarios: confirmar; no asignados automáticamente.']),
         ('4. Metodología y cálculo determinista',[
             f"Probabilidad: {r['probabilidad']}/5; impacto: {r['impacto']}/5; P × I = {r['puntaje']}/25; nivel {r['nivel']}.",
-            'Bandas académicas: 1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico. PIMS-RIE-01 revisión 0.2.',
+            'Bandas académicas: 1–5 Bajo; 6–11 Medio; 12–19 Alto; 20–25 Crítico. PIMS-RIE-01 revisión 0.3.',
             'Altos/Críticos: plan y prioridad alta. La matriz no sustituye decisiones humanas ni obligaciones legales.',
             'El LLM no altera P/I, puntaje o nivel principal. La opinión IA se presenta por separado; no es medición.']),
         ('5. Riesgos y consecuencias',[

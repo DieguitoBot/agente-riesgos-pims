@@ -114,7 +114,7 @@ Respeta exclusiones, roles y decisiones pendientes; no selecciones un control so
 Un control pendiente puede ser candidato motivado, nunca aplicable o implementado confirmado.
 Las fuentes ISO son OCR privado. Conserva los códigos recibidos y advierte los límites de OCR.
 Las fuentes PIMS-RIE son documentos académicos simulados sin aprobación institucional.
-La SoA 0.3 revisa los 78 controles con decisiones pendientes; sus controles son propuestas pendientes de cotejo normativo, nunca controles implementados.
+La SoA (PIMS-RIE-04) revisa los 78 controles con decisiones pendientes; sus controles son propuestas pendientes de cotejo normativo, nunca controles implementados.
 Cuando se recuperen, usa PIMS-RIE-01 para metodología, 02 para riesgos, 03 para acciones,
 03A para residual previsto, 04 para controles propuestos, 05A/05B para activos y tratamientos,
 07 para alcance y 21 para decidir si corresponde ampliar la evaluación de impacto.
@@ -127,8 +127,7 @@ orienta la medida concreta, qué límite tiene y qué debe confirmarse. Usa sola
 Si el fragmento no aporta al riesgo, no lo cites; no fuerces referencias para llenar el informe.
 Un plan de otra organización es un ejemplo, no una obligación de la universidad evaluada.
 No uses títulos ni portadas como sustento. No declares infracciones, sanciones o cumplimiento.
-Para referencias_ley usa únicamente artículos de contexto_legal; para referencias_iso, controles
-del catálogo cuyo texto esté en contexto_documental. Cita literal de 20–160 caracteres.
+Para referencias_ley usa únicamente artículos de contexto_legal; no cites el artículo 14 (excepciones al consentimiento) como brecha, úsalo solo para matizar la exigencia de consentimiento. Para referencias_iso, selecciona todos los controles pertinentes del catálogo cuyo texto esté en contexto_documental (cita literal de 20–160 caracteres). En referencias_rag evita repetir la misma fuente F cuando existan otras fuentes pertinentes en contexto_rag.
 La relación con un riesgo debe usar exactamente su nombre. Si no hay sustento, devuelve [].
 Las concordancias al reglamento de 2013 son históricas; no las presentes como vigentes.
 Los controles A y la guía B no son equivalentes. Ninguna coincidencia textual acredita por sí sola

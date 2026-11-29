@@ -346,3 +346,84 @@ Sin modificar `main`, sin modificar `trabajo/expediente-privacidad-unsa`, sin al
 2. **Consolidar los DOCX y resincronizar PostgreSQL:** corregir `A.3.16`, encabezados `4.1–4.3` en `PIMS-RIE-04`, posición de §8 en `PIMS-RIE-06`, añadir `A.3.25`/`A.1.2.6` en `PIMS-RIE-02`, y ejecutar `db.migrar --solo ...` + `rag.indexar`.
 3. **Preparar respaldo de demostración:** verificar Ollama + `qwen3.5:4b-q4_K_M` y PostgreSQL antes de la sustentación, tener evaluaciones reales ya guardadas en el historial para demostrar edición/verificación/PDF instantáneamente, y coordinar el *timeout* HTTP (> 180 s) con el equipo de `pims-orquestador`.
 4. **Cerrar decisiones justificables de la SoA** (o explicar explícitamente en sustentación por qué se dejaron 67 abiertas y cuál es la frontera con **SoA Studio**).
+
+---
+
+## 23. Consolidación y cierre final (rama `consolidacion/entrega-final-pims-v3`)
+
+Tras la auditoría inicial se ejecutó la fase de consolidación en la rama local independiente `consolidacion/entrega-final-pims-v3` (preservando intactas `main`, `trabajo/expediente-privacidad-unsa` y `auditoria/correcciones-entrega-final`, sin `push` ni `merge` remoto, sin tocar `.env` ni eliminar datos).
+
+### 23.1 Hallazgos resueltos vs. pendientes
+
+| ID | Estado final | Evidencia de cierre / pendiente |
+|---|---|---|
+| **AUD-01** | **RESUELTO** | `mantenimiento/metricas.py` consolidado con `origin/main`; 0 `ModuleNotFoundError`. |
+| **AUD-02** | **RESUELTO** | Archivo `funcionales y reorganizacion del agente PIMS V3"` eliminado de la rama final. |
+| **AUD-03** | **RESUELTO** | `origin/main` (`c147d99`, PR #9) integrado localmente en `consolidacion/entrega-final-pims-v3`; conflicto en `evidencia_rag.py` resuelto; `tests/run_unitarias.py` corregido (retirado `loadTestsFromName('tests_experimento')`); comando exacto de GitHub Actions aprobado (**153 pruebas, 140 OK, 13 skip SQL, 0.473 s**). |
+| **AUD-04** | **RESUELTO (fuentes/límites)** / **Residual en red pública** | `seguridad_documental.py` activo en `/api/documentos`, `/api/fuente-rag`, `/api/fuente-iso` y `/api/fuente-ley`; `MAX_CONTENT_LENGTH=1 MB`; `embeddings.py` con `allow_redirects=False` y bypass de proxy; `test_mantenimiento.py` + `test_auditoria_regresion.py` aprobados. Despliegue en red pública sigue requiriendo proxy con auth global para historial/planes/`/api/evaluar`. |
+| **AUD-05** | **RESUELTO** | Límites `\b` en `documento_iso.py` y `documento_ley.py` + refinamiento de Art. 18; verificado en pruebas unitarias y en vivo en Caso 5 (desapareció el falso positivo `Art. 18`). |
+| **AUD-06** | **RESUELTO** | `sha256` legal propagado, indicadores propuestos, título completo `Artículo X — Título`, verificación de planes, cabecera configurable y CSS `@media print` verificados sobre **PDF real generado con Chromium/Playwright** (`datos/consolidacion/post_auditoria/reporte_caso1_post.pdf`). |
+| **AUD-07** | **RESUELTO** | `experimento.py:199` rechaza `estado='verificado'` si `actividades` está vacía (`test_auditoria_regresion.py`). |
+| **AUD-08** | **RESUELTO** | Tope de 20 000 caracteres y `minimo_ev = max(1, min(8, len(desc)))` verificados. |
+| **AUD-09** | **RESUELTO** | Actualizados únicamente los 4 DOCX con defectos reales (`PIMS-RIE-01` v0.3, `PIMS-RIE-02` v0.3 con `A.3.25` y `A.1.2.6`, `PIMS-RIE-04` v0.4 con secciones `4.1–4.3`, `A.3.16` corregido y advertencias OCR ampliadas, `PIMS-RIE-06` v0.4 con `Revisión y firmas` al cierre y códigos normalizados); `documento_pims.py:36` ampliado para reconocer encabezados `4.1/4.2/4.3`; `LEEME_PRIMERO.txt` y `PROMPT_CODEX_INTEGRACION.txt` eliminados (confirmado por `test_expediente_solo_contiene_diez_docx`). |
+| **AUD-10** | **DOCUMENTADO / LIMITACIÓN** | Advertencias OCR ampliadas en `PIMS-RIE-04` v0.4 (`6.1.2`, `6.1.3`, `7.5.1/7.8.1`, `B.1.4.4/B.14.4`, `B.3.12`, `B.3.18` y tablas A). Sigue pendiente cotejo manual con PDF oficial ISO/IEC 27701:2025. |
+| **AUD-11** | **ANALIZADO Y MEJORADO PARCIALMENTE** | Diagnóstico de causa raíz completado con 2 evaluaciones reales comparables post-corrección (`caso_1_post.json` y `caso_5_post.json`, ver §23.4). Persiste tendencia del modelo 4B a repetir una fuente RAG y elegir valores permitidos por el `enum` (Art. 14). |
+| **AUD-12** | **PARCIALMENTE RESUELTO** | Los 4 DOCX modificados fueron migrados selectivamente y reindexados (180/180 embeddings nuevos, 2 302/2 302 RAG totales, 10/10 DOCX recuperados en RAG híbrido real). Quedan como mejoras no bloqueantes el índice `cambios(tratamiento_id)` y sincronizar los `.md` de documentación interna (`uso='archivo'`). |
+| **AUD-13** | **PARCIALMENTE RESUELTO** | `PROMPT_SKILL.md` y `db/repositorio.py` limpiados; unificación de `normalizar()` y columnas extra del CSV quedan como deuda técnica menor no bloqueante. |
+
+### 23.2 Versiones documentales vigentes y respaldos
+
+| Documento | Versión anterior → vigente | SHA-256 vigente (prefijo) | Cambio aplicado |
+|---|---|---|---|
+| `PIMS-RIE-01` | `0.2` → **`0.3`** | `5edb6fb75407` | Referencia a `PIMS-RIE-04` armonizada (78 controles con decisiones pendientes) |
+| `PIMS-RIE-02` | `0.2` → **`0.3`** | `bace534fcdcb` | Incorporados `A.3.25` (`RIE-001`) y `A.1.2.6` (`RIE-002`); armonizada referencia a `PIMS-RIE-04` |
+| `PIMS-RIE-04` | `0.3` → **`0.4`** | `de96b55e63e2` | Secciones `4.1/4.2/4.3`, resumen `A.3.16` (*Cumplimiento de políticas y estándares de seguridad*), advertencias OCR ampliadas |
+| `PIMS-RIE-06` | `0.3` → **`0.4`** | `9c7e40cb7cb2` | `Revisión y firmas` movida tras §8; códigos `PIMS-RIE-*` y `ACC-001; ACC-002` normalizados; Anexo 3 armonizado |
+| `PIMS-RIE-03`, `03A`, `05A`, `05B`, `07`, `21` | Sin cambios (`0.1` / `0.2`) | Preservados | No requerían modificación |
+
+Todas las versiones previas fueron respaldadas en `agente_riesgos_pims_v3/datos/documentos_antes/` (privado, fuera de Git) y archivadas automáticamente en `pims_riesgos.versiones_documentales`.
+
+### 23.3 Estado final de PostgreSQL (`pims_riesgos_experimental`)
+
+- **Migración selectiva ejecutada:** `migrar(['PIMS-RIE-01', 'PIMS-RIE-02', 'PIMS-RIE-04', 'PIMS-RIE-06'])` (2 pasadas verificando idempotencia).
+- **Reindexación ejecutada:** `python -m rag.indexar` con `embeddinggemma` real → **180/180** fragmentos modificados reindexados.
+- **Inventario final comprobado:** **29 documentos**, **2 428 fragmentos** (`2 302 rag`, `86 iso`, `40 ley`), **2 302/2 302 embeddings** (100 %, 768 dims), **16 versiones archivadas** (12 previas + 4 nuevas), **0 discrepancias SHA-256**, **0 duplicados nuevos**.
+- **Evaluaciones históricas:** **29/29 intactas** (verificado mediante hash MD5 de `resultado` y `reporte_base` antes y después).
+- **Recuperación RAG híbrida real (`semántica + términos sobre PostgreSQL`):** **10/10 documentos PIMS** recuperados por su consulta correspondiente.
+
+### 23.4 Comparación real de Ollama (antes vs. después, sin modificar evaluaciones guardadas)
+
+Ejecuciones reales con `qwen3.5:4b-q4_K_M` + `embeddinggemma` + PostgreSQL real (`datos/consolidacion/post_auditoria/caso_1_post.json` y `caso_5_post.json`):
+
+| Caso | Métrica | Histórico (23/11) | Post-consolidación (29/11) | Diagnóstico de causa |
+|---|---|---:|---:|---|
+| **Caso 1 (`RIE-001`)** | Controles ISO citados | 1 (`A.3.9`) | **4 (`A.3.9`, `A.3.25`, `A.3.8`, `A.3.31`)** | Mejora directa tras incluir `A.3.31` en `TEMAS`, SoA `0.4` y ajuste de prompt |
+| **Caso 1 (`RIE-001`)** | Ley / `sha256` | `7, 16` / sin `sha256` | **`9, 16` / `sha256` verificado** | Trazabilidad legal corregida (`AUD-06`) |
+| **Caso 1 (`RIE-001`)** | Tiempos por etapa | 77.9 s total | 167.4 s (**PG+RAG: 1.72 s; Ollama: 165.66 s**) | 99 % del tiempo corresponde a inferencia local 4B |
+| **Caso 1 (`RIE-001`)** | RAG / Alertas | `F1` ×2 / 3 alertas | `F2` ×2 / 4 alertas | Límite de razonamiento del modelo 4B (sobre-inferencia y repetición RAG) |
+| **Caso 5 (`TRA-001`)** | Ley recuperada | `5, 9, 16, 17, 18 (!), 14` | **`17, 5, 9, 16, 21, 14` (sin falso positivo 18)** | `AUD-05` verificado en vivo |
+| **Caso 5 (`TRA-001`)** | Valoración IA / Alertas | 12 Alto / 1 alerta | **20 Crítico (coincide) / 0 alertas** | Menor ruido contextual y `sha256` en 3/3 citas |
+| **Caso 5 (`TRA-001`)** | Ley citadas / RAG | `14, 9, 17` / 4 citas | `5, 9, 14` / `F1` ×3 (135.5 s) | El modelo 4B sigue eligiendo `Art. 14` mientras permanezca en el `enum` del schema |
+
+### 23.5 Reporte HTML y PDF real verificado con Chromium/Playwright
+
+- **Artefactos generados (privados, en `datos/consolidacion/post_auditoria/`):** `reporte_caso1_post.html` (29 476 bytes), `reporte_caso1_post.pdf` (10 págs. A4, 596×843 pt) e imágenes de inspección visual (`pdf_pag_1.png`, `pdf_pag_6.png`, `pdf_pag_last.png`).
+- **Comprobaciones pasadas (11/11 + inspección visual de imágenes):** encabezado UNSA + simulación académica, UUID coherente (`55ce044c-...`), puntaje `12/25 Alto`, SoA `0.4`, los 4 controles ISO (`A.3.9, A.3.25, A.3.8, A.3.31`), tabla de **Indicadores propuestos (pendientes de medición)** visible y legible (pág. 6), `Artículo 9 — Principio de seguridad` y `Artículo 16 — ...` con **SHA-256 completo** (pág. 8), **0 enlaces muertos `"Cotejar fuente en PostgreSQL"`**, tarjetas `.riesgo` sin cortes entre páginas, y vista móvil `390 <= 390` sin desbordamiento.
+- **Observación estética menor:** en este caso extenso de 4 riesgos, el pie de página de 2 líneas cayó solo en la página 10.
+
+### 23.6 Resultados de pruebas finales (ejecutadas el 29/11/2026)
+
+| Suite | Comando ejecutado | Resultado real | Distinción |
+|---|---|---|---|
+| Sintaxis Python + JS | `compileall` + `node --check app.js experimento.js` | **OK (exit 0)** | Ejecutada ahora |
+| **GitHub Actions CI** | `.venv/bin/python tests/run_unitarias.py` | **Ran 153 tests in 0.473s — OK (skipped=13)** | Ejecutada ahora |
+| **Suite completa + PostgreSQL real** | `PIMS_TEST_CONSOLIDACION=1 PIMS_TEST_DOCUMENTAL=1 PIMS_TEST_LECTURA=1 PIMS_TEST_EXPERIMENTO=1 .venv/bin/python -m unittest discover -s tests -p "test_*.py" -v` | **Ran 153 tests in 95.188s — OK (0 fallos, 0 errores, 0 omitidas)** | Ejecutada ahora |
+| RAG híbrido real (10 DOCX) | `rag.indexar` + `recuperar_contexto_rag` sobre 10 DOCX | **10/10 recuperados, 2 302/2 302 embeddings** | Ejecutada ahora |
+| Ollama real comparable | `evaluar_riesgo()` en Casos 1 y 5 | **2/2 HTTP/LLM OK con métricas reales** | Ejecutada ahora |
+| Reporte HTML + PDF Chromium | Playwright Chromium + `pymupdf` + inspección PNG | **11/11 checks + visual OK** | Ejecutada ahora |
+| Prueba distribuida con `pims-orquestador` | No disponible localmente | **Pendiente (solo contrato validado)** | No ejecutada |
+| Validación completa 5 POST HTTP en `/api/evaluar` | `datos/consolidacion/funcional/` (23/11/2026) | **5/5 HTTP 200** | Resultado histórico |
+
+### 23.7 Veredicto de preparación para entrega
+
+El producto en la rama `consolidacion/entrega-final-pims-v3` **está técnicamente preparado para entrega académica y publicación en GitHub** (tras revisión y `push`/PR manual por el equipo), con todas las incidencias críticas (`AUD-01`, `AUD-02`, `AUD-03`) y altas (`AUD-04` a `AUD-09`) resueltas y verificadas mediante 153/153 pruebas aprobadas, PostgreSQL real actualizado e íntegro, RAG híbrido 10/10, evaluación real con Ollama y PDF real inspeccionado visualmente.
