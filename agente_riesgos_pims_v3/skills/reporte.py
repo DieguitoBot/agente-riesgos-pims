@@ -1,4 +1,5 @@
 """Reporte exportable del análisis validado; no necesita otra llamada al modelo."""
+from mantenimiento.metricas import medir
 from datetime import datetime, timezone
 import os
 
@@ -194,6 +195,7 @@ def preparar_reporte(r):
         indicadores=r.get('indicadores_riesgo',[]))
 
 
+@medir('reporte.txt')
 def generar_reporte(r):
     datos=preparar_reporte(r)
     partes=[_institucion(),
