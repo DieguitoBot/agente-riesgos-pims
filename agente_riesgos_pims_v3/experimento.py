@@ -196,8 +196,8 @@ def validar_plan(datos):
         if a['completada'] and not a['responsable']:
             raise ValueError('Indica quién realizó cada actividad completada.')
         salida['actividades'].append(a)
-    if estado == 'verificado' and any(not a['completada'] for a in salida['actividades']):
-        raise ValueError('Completa las actividades antes de verificar el plan.')
+    if estado == 'verificado' and (not salida['actividades'] or any(not a['completada'] for a in salida['actividades'])):
+        raise ValueError('Registra y completa al menos una actividad antes de verificar el plan.')
     salida.update(estado=estado, version=datos['version'])
     return salida
 

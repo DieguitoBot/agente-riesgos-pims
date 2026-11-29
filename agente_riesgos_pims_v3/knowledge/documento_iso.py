@@ -147,7 +147,8 @@ def recuperar_contexto(descripcion, rol):
     palabras_desc = set(re.findall(r'[a-z]{5,}', texto))
     candidatos = []
     for codigo, control in catalogo_para_rol(rol).items():
-        puntos = sum(2 for palabra in TEMAS.get(codigo, []) if palabra in texto)
+        puntos = sum(2 for palabra in TEMAS.get(codigo, [])
+                     if re.search(r'\b' + re.escape(palabra), texto))
         terminos_nombre = [t for t in re.findall(r'[a-z]{5,}', normalizar(control['nombre'])) if t not in _VACIAS_ISO]
         puntos += sum(1 for t in terminos_nombre if t in palabras_desc)
         seccion = secciones.get(control['guia'])

@@ -21,7 +21,13 @@ def generar_embeddings(textos, consulta=False):
     if modelo.split(":")[0] == "embeddinggemma":
         prefijo = "task: search result | query: " if consulta else "title: none | text: "
         textos = [prefijo + texto for texto in textos]
-    r = requests.post(url + "/api/embed", json={"model": modelo, "input": textos}, timeout=180)
+    r = requests.post(
+        url + "/api/embed",
+        json={"model": modelo, "input": textos},
+        timeout=180,
+        allow_redirects=False,
+        proxies={"http": None, "https": None},
+    )
     r.raise_for_status()
     vectors = r.json().get("embeddings", [])
     if len(vectors) != len(textos) or any(not v for v in vectors):

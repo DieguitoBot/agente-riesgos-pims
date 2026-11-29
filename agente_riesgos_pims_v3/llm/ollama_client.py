@@ -110,6 +110,7 @@ def validar_vinculos_documentales(analisis, contexto):
     """Pide reparación antes de que el reporte pierda citas inválidas al filtrarse."""
     riesgos = {r['riesgo'] for r in analisis['riesgos_identificados']}
     descripcion = contexto.get('descripcion', '')
+    minimo_ev = max(1, min(8, len(colapsar_espacios(descripcion))))
     for campo, origen, identificador, clave, cita_campo, maximo in (
             ('referencias_rag', 'contexto_rag', 'fuente_id', 'id', 'cita', 240),
             ('referencias_ley', 'contexto_legal', 'articulo', 'articulo', 'cita_normativa', 160),
@@ -125,7 +126,7 @@ def validar_vinculos_documentales(analisis, contexto):
                 motivo = 'la cita no pertenece a la fuente o tiene una longitud inválida'
             elif ref['riesgo'] not in riesgos:
                 motivo = 'el nombre del riesgo no coincide con los riesgos identificados'
-            elif not evidencia_en_descripcion(ref['evidencia'], descripcion, minimo=8):
+            elif not evidencia_en_descripcion(ref['evidencia'], descripcion, minimo=minimo_ev):
                 motivo = 'la evidencia no es literal del escenario'
             if motivo:
                 raise OllamaError(f"Referencia inválida en {campo}: {ref[identificador]}. "
@@ -161,8 +162,9 @@ def analizar_con_ollama(contexto):
                 raise OllamaError("Ollama devolvió una respuesta sin mensaje válido.")
             analisis = recuperar_analisis(mensaje.get("content"))
             descripcion = contexto.get("descripcion", "")
+            minimo_ev = max(1, min(8, len(colapsar_espacios(descripcion))))
             for riesgo in analisis['riesgos_identificados']:
-                if not evidencia_en_descripcion(riesgo['evidencia'], descripcion, minimo=8):
+                if not evidencia_en_descripcion(riesgo['evidencia'], descripcion, minimo=minimo_ev):
                     raise OllamaError("Un riesgo contiene evidencia que no aparece literalmente en el escenario: "
                                       + json.dumps(riesgo['evidencia'], ensure_ascii=False)
                                       + ". Copia un tramo continuo del escenario, sin resumirlo ni añadir palabras.")

@@ -177,6 +177,8 @@ CONSECUENCIAS = {
 def _validar_entradas(descripcion, probabilidad, impacto, categorias):
     if not isinstance(descripcion, str) or not descripcion.strip():
         raise ValueError("La descripción debe ser un texto no vacío.")
+    if len(descripcion.strip()) > 20000:
+        raise ValueError("La descripción no puede superar 20 000 caracteres.")
     for nombre, valor in (("Probabilidad", probabilidad), ("Impacto", impacto)):
         if type(valor) is not int or not 1 <= valor <= 5:
             raise ValueError(f"{nombre} debe ser un número entero entre 1 y 5.")

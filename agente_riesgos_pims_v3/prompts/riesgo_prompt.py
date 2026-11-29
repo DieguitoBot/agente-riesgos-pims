@@ -113,7 +113,7 @@ Respeta exclusiones, roles y decisiones pendientes; no selecciones un control so
 Un control pendiente puede ser candidato motivado, nunca aplicable o implementado confirmado.
 Las fuentes ISO son OCR privado. Conserva los códigos recibidos y advierte los límites de OCR.
 Las fuentes PIMS-RIE son documentos académicos simulados sin aprobación institucional.
-Su SoA es parcial. Sus controles son propuestas pendientes de cotejo normativo, nunca controles implementados.
+La SoA 0.3 revisa los 78 controles con decisiones pendientes; sus controles son propuestas pendientes de cotejo normativo, nunca controles implementados.
 Cuando se recuperen, usa PIMS-RIE-01 para metodología, 02 para riesgos, 03 para acciones,
 03A para residual previsto, 04 para controles propuestos, 05A/05B para activos y tratamientos,
 07 para alcance y 21 para decidir si corresponde ampliar la evaluación de impacto.

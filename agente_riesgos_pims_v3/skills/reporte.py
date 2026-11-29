@@ -184,12 +184,14 @@ def preparar_reporte(r):
             *r.get('avisos_revision',[])]),
     ]
     return dict(codigo='PIMS-RIE-06',version=r.get('version_reporte','PIMS-RIE-06 / legado'),
+        institucion=_institucion(),etiqueta_entorno=_etiqueta_entorno(),
         identificador=r.get('evaluacion_id',r.get('experimento_id','No informado')),
         fecha=r.get('fecha_evaluacion','No informada en el registro original'),
         estado='BORRADOR CON ALERTAS' if r.get('alertas_contenido') else 'BORRADOR PARA REVISIÓN HUMANA',
         origen='Ollama local + cálculo Python + PostgreSQL' if r.get('llm_disponible') else 'Reglas locales — REPORTE IA NO DISPONIBLE',
         secciones=[dict(titulo=t,parrafos=p) for t,p in secciones],referencias=referencias,
-        riesgos=r.get('analisis_ia',{}).get('riesgos_identificados',[]))
+        riesgos=r.get('analisis_ia',{}).get('riesgos_identificados',[]),
+        indicadores=r.get('indicadores_riesgo',[]))
 
 
 def generar_reporte(r):

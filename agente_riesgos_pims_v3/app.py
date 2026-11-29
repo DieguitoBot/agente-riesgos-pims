@@ -11,11 +11,13 @@ from knowledge.documento_ley import leer_articulos, AVISO
 from knowledge.controles_iso import CONTROLES
 from db.repositorio import inventario, BaseNoDisponible
 from llm.ollama_client import consultar_estado
+from seguridad_documental import acceso_documental
 from skills.evaluacion_riesgo import evaluar_riesgo
 
 app = Flask(__name__)
 # El lanzador local no usa debug: recargar HTML editado sin retener plantillas antiguas.
 app.config['TEMPLATES_AUTO_RELOAD'] = True
+app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 
 
 @app.route("/")
@@ -30,6 +32,7 @@ def inicio():
 
 
 @app.get('/api/documentos')
+@acceso_documental
 def api_documentos():
     try:
         return jsonify(almacenamiento='PostgreSQL', documentos=inventario())
@@ -38,6 +41,7 @@ def api_documentos():
 
 
 @app.get('/api/fuente-rag/<huella>/<int:fragmento>')
+@acceso_documental
 def fuente_rag(huella, fragmento):
     if not re.fullmatch(r'[0-9a-f]{64}', huella):
         return jsonify(error='Huella inválida.'), 404
@@ -86,6 +90,7 @@ def api_evaluar():
 
 
 @app.get('/api/fuente-iso/<codigo>')
+@acceso_documental
 def fuente_iso(codigo):
     control = CONTROLES.get(codigo)
     if not control and not re.fullmatch(r'(?:4\.3|6\.1\.[23]|8\.[23]|[AB]\.[123](?:\.\d+){0,2})',codigo):
@@ -114,6 +119,7 @@ def fuente_iso(codigo):
 
 
 @app.get('/api/fuente-ley/<numero>')
+@acceso_documental
 def fuente_ley(numero):
     try:
         articulos, huella = leer_articulos()

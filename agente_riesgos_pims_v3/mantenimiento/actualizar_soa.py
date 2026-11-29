@@ -67,8 +67,8 @@ def main():
     resumen=Counter(r['aplicabilidad'] for r in filas)
     d.add_paragraph('; '.join(f'{k}: {v}' for k,v in resumen.items())+'. Ninguna exclusión definitiva, implementación o aceptación se presume. Las decisiones PENDIENTES DE ANÁLISIS requieren datos de alcance, roles, riesgos, contratos y revisión humana.')
     d.add_paragraph('La cobertura de revisión es sistemática; la SoA sigue siendo un borrador con decisiones abiertas. No es una declaración institucional completa o aprobada. Los plazos, propietarios y evidencias operativas faltantes se registran como pendientes.')
-    for tabla in ('A.1','A.2','A.3'):
-        d.add_heading('4. Revisión '+tabla,2)
+    for indice, tabla in enumerate(('A.1','A.2','A.3'), 1):
+        d.add_heading(f'4.{indice} Revisión '+tabla,2)
         t=d.add_table(rows=1,cols=len(CABECERAS));t.style='Table Grid';t.autofit=False
         for c,v in zip(t.rows[0].cells,CABECERAS):c.text=v
         header=OxmlElement('w:tblHeader');t.rows[0]._tr.get_or_add_trPr().append(header)

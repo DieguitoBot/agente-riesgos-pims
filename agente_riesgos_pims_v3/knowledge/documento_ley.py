@@ -18,7 +18,8 @@ TEMAS = {
     '15': ['internacional', 'extranjero', 'transfronteriz'],
     '16': ['seguridad', 'acceso', 'autentic', 'cifrad', 'respaldo', 'copia', 'perdida', 'incidente', 'brecha'],
     '17': ['comparte', 'compartid', 'divulga', 'enlace publico', 'correo', 'confidencial', 'tercero'],
-    '18': ['informa', 'aviso', 'politica de privacidad', 'consentimiento'],
+    '18': ['informar', 'informado', 'informacion al titular', 'derecho de informacion',
+           'aviso', 'politica de privacidad', 'consentimiento'],
     '19': ['acceso del titular', 'solicitud', 'derechos', 'arco', 'copia de datos'],
     '20': ['rectifica', 'supresion', 'cancelacion', 'solicitud', 'derechos', 'arco', 'elimina'],
     '21': ['suministro', 'tercero', 'cesion'],
@@ -61,7 +62,7 @@ def recuperar_contexto_legal(descripcion):
     except (OSError, UnicodeError):
         return dict(estado='no_disponible', fragmentos=[], sha256=None, mensaje=AVISO)
     texto = normalizar(descripcion)
-    candidatos = [(sum(p in texto for p in palabras), numero)
+    candidatos = [(sum(bool(re.search(r'\b' + re.escape(p), texto)) for p in palabras), numero)
                   for numero, palabras in TEMAS.items() if numero in articulos]
     candidatos.sort(key=lambda par: (-par[0], int(par[1])))
     elegidos = [numero for puntos, numero in candidatos if puntos][:8]
@@ -88,7 +89,9 @@ def validar_referencias(analisis, contexto, disponible):
                 or not evidencia_en_descripcion(item['evidencia'], contexto['descripcion'])):
             avisos.append('Se omitió una referencia legal sin artículo recuperado, cita verificable o hecho vinculado al riesgo.')
             continue
+        huella = contexto.get('contexto_legal', {}).get('sha256')
+        extra = {'sha256': huella} if huella else {}
         referencias.append(dict(item, titulo=fragmento['titulo'], archivo=fragmento['archivo'],
             linea=fragmento['linea'], fuente='/api/fuente-ley/' + item['articulo'],
-            estado='Posible brecha relacionada con el riesgo; pendiente de verificación'))
+            estado='Posible brecha relacionada con el riesgo; pendiente de verificación', **extra))
     return referencias, avisos
