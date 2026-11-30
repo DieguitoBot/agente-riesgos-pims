@@ -3,85 +3,88 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Agente PIMS v3 · Planes de tratamiento</title>
+    <title>Agente PIMS v3 · Gestión de riesgos de privacidad</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=versiones['css/style.css']) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/experimento.css', v=versiones['css/experimento.css']) }}">
 </head>
 <body>
+    <a class="saltar-contenido" href="#contenido-principal">Saltar al contenido</a>
+    <aside class="sidebar" aria-label="Espacio de trabajo PIMS">
+        <a class="marca" href="/" aria-label="PIMS · Inicio"><span class="marca-icono">P</span><span class="marca-texto">PIMS <small>PRIVACY RISK MANAGEMENT</small></span><span class="version">V3</span></a>
+        <p class="nav-etiqueta">ESPACIO DE TRABAJO</p>
+        <div class="pestanas" role="tablist" aria-label="Secciones de la evaluación" aria-orientation="vertical"><button id="tab-evaluacion" type="button" role="tab" aria-selected="true" aria-controls="vista-evaluacion" tabindex="0" title="Agente de Riesgos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7Z"/><path d="m8 12 3 3 5-6"/></svg><span>Agente de Riesgos</span></button>
+<button id="nueva-evaluacion-nav" type="button" data-ir-evaluacion title="Nueva evaluación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva evaluación</span></button>
+<button id="tab-historial" type="button" role="tab" aria-selected="false" aria-controls="vista-historial" tabindex="-1" title="Historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-7L3 8m0-5v5h5m4-1v5l3 2"/></svg><span>Historial</span></button>
+<button id="tab-documentacion" type="button" role="tab" aria-selected="false" aria-controls="vista-documentacion" tabindex="-1" title="Documentos PIMS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H5v20h14V7Zm0 0v6h5M8 12h8m-8 4h6"/></svg><span>Documentos PIMS</span></button>
+<button id="tab-medidas" type="button" role="tab" aria-selected="false" aria-controls="vista-medidas" tabindex="-1" title="Planes de tratamiento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M9 5V3h6v2M8 11h8m-8 5h5"/></svg><span>Planes de tratamiento</span></button>
+<button id="tab-reportes" type="button" role="tab" aria-selected="false" aria-controls="vista-reportes" tabindex="-1" title="Reportes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg><span>Reportes</span></button>
+</div>
+        <div class="sidebar-pie">
+            <details class="servicios-sidebar"><summary>Servicios del agente</summary>
+                <p id="estado-ollama" role="status">Comprobando Ollama…</p>
+                <p>Base documental: <strong id="estado-base">Sin verificar</strong></p>
+                <small id="detalle-base">Consulta de solo lectura a PostgreSQL</small>
+                <button id="comprobar-ollama" type="button" class="boton-secundario">Comprobar conexión</button>
+            </details>
+            <span class="academico">Entorno académico · Revisión humana</span>
+        </div>
+        <button id="alternar-sidebar" type="button" class="colapsar" aria-expanded="true" aria-label="Colapsar navegación">‹ <span>Contraer menú</span></button>
+    </aside>
     <header class="barra-superior">
-        <a class="marca" href="/" aria-label="PIMS · Inicio"><span class="marca-icono">P</span> PIMS <span class="separador">/</span> <span>Agente PIMS v3</span></a>
+        <div class="ruta"><span>PIMS V3</span><span aria-hidden="true">/</span><strong id="ruta-seccion">Agente de Riesgos</strong></div>
         <span id="servicio-resumen" class="estado-servicio" role="status">Comprobando servicio…</span>
     </header>
-    <main class="contenedor">
-        <div class="aviso-version"><strong>Agente PIMS v3 · Gestión de riesgos</strong><span>Organiza evaluaciones, planes y actividades de tratamiento.</span></div>
+    <main id="contenido-principal" class="contenedor" tabindex="-1" data-vista="evaluacion">
         <section class="cabecera">
-            <div>
-                <p class="etiqueta">Agente especializado · Evaluación inicial</p>
-                <h1>Riesgos de privacidad</h1>
-                <p>Evalúa un tratamiento de datos personales y revisa sus riesgos y medidas propuestas.</p>
+            <div><p class="etiqueta">ESPACIO DE TRABAJO · IA LOCAL</p><h1 id="titulo-seccion">Agente de Riesgos</h1><p id="descripcion-seccion">Evaluación inteligente de riesgos de privacidad, con sustento documental.</p></div>
+            <div class="acciones-workspace">
+                <button id="tab-resultados" type="button" class="boton-secundario" aria-controls="vista-resultados" disabled>Respuesta del agente</button>
+                <button id="alternar-evidencia" type="button" class="boton-secundario" aria-controls="contexto-evidencia" aria-expanded="true">Ocultar evidencia</button>
             </div>
-            <button id="exportar-reporte" class="boton-secundario" type="button" disabled>↓ Descargar reporte (.txt)</button>
-            <a id="imprimir-reporte" class="enlace-boton" target="_blank" rel="noopener" hidden>Vista de impresión</a>
         </section>
-
-        <section class="resumen" aria-label="Resumen de la evaluación actual" aria-live="polite">
-            <article class="indicador"><p>Estado del análisis</p><strong id="resumen-estado">Sin evaluar</strong><small>Evaluación actual</small></article>
-            <article class="indicador azul"><p>Tu nivel de riesgo</p><strong id="resumen-nivel">—</strong><small id="resumen-puntaje">Matriz: probabilidad × impacto</small></article>
-            <article class="indicador violeta"><p>Riesgos identificados</p><strong id="resumen-riesgos">—</strong><small>Según el análisis generado</small></article>
-            <article class="indicador verde"><p>Medidas recomendadas</p><strong id="resumen-medidas">—</strong><small>Propuestas para revisión</small></article>
-        </section>
-        <p class="nota alcance">Resumen de la evaluación actual. Las evaluaciones válidas se guardan en el historial de PIMS v3. El análisis original se conserva para comparar.</p>
-
-        <div class="pestanas" role="tablist" aria-label="Secciones de la evaluación">
-            <button id="tab-evaluacion" type="button" role="tab" aria-selected="true" aria-controls="vista-evaluacion" tabindex="0">01 · Evaluación</button>
-            <button id="tab-resultados" type="button" role="tab" aria-selected="false" aria-controls="vista-resultados" tabindex="-1">02 · Resultados</button>
-            <button id="tab-medidas" type="button" role="tab" aria-selected="false" aria-controls="vista-medidas" tabindex="-1">03 · Tratamiento de riesgos</button>
-            <button id="tab-historial" type="button" role="tab" aria-selected="false" aria-controls="vista-historial" tabindex="-1">04 · Historial y comparación</button>
-        </div>
+        <div class="workspace-layout">
+        <div class="workspace-central">
         <section id="vista-evaluacion" role="tabpanel" aria-labelledby="tab-evaluacion">
-        <div class="evaluacion-layout">
-        <aside class="panel conexion" aria-label="Estado de Ollama">
-            <p class="etiqueta">Asistente local</p>
-            <h2>Motor de análisis</h2>
-
-            <p id="estado-ollama" role="status">Comprobando Ollama…</p>
-            <label for="modelo">Modelo local para el reporte</label>
-            <select id="modelo"><option value="">Modelo configurado en el servidor</option></select>
-            <p class="nota">Puedes elegir otro modelo instalado. Si la IA falla, se mostrará el motivo para que puedas reintentar.</p>
-            <button id="comprobar-ollama" type="button">Comprobar conexión</button>
-        </aside>
+        <div id="entrada-agente">
+            <section class="identidad-agente" aria-labelledby="identidad-agente-titulo">
+                <span class="avatar-agente" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7Z"/><path d="m8 12 3 3 5-6"/></svg></span>
+                <div><p class="etiqueta">AGENTE PIMS V3</p><h2 id="identidad-agente-titulo">Analiza un escenario de privacidad</h2><p>Describe cómo se tratan los datos. El agente identifica riesgos, propone medidas y relaciona el análisis con las fuentes disponibles.</p></div>
+            </section>
         <section class="panel">
-            <div class="titulo-panel"><h2>Describe el escenario</h2><p>Incluye la finalidad, los datos tratados y los controles existentes.</p></div>
+            <div class="titulo-panel"><span class="paso-agente">01 · ESCENARIO</span><h2>¿Qué tratamiento de datos quieres evaluar?</h2><p>Incluye la finalidad, los datos involucrados, quién los utiliza y los controles existentes.</p></div>
             <form id="formRiesgo">
                 <label for="descripcion">Descripción del tratamiento</label>
                 <textarea
                     id="descripcion"
                     placeholder="Ejemplo: La universidad almacena DNI, correos y fotografías sin control de acceso por roles."
-                    required></textarea>
+                    aria-describedby="ayuda-descripcion" required></textarea>
+                <p id="ayuda-descripcion" class="ayuda">Explica el contexto sin incluir datos personales reales ni información confidencial.</p>
 
+                <div class="parametros-titulo"><span class="paso-agente">02 · CRITERIO INICIAL</span><p>Tu valoración orienta el cálculo. La IA aportará una opinión complementaria.</p></div>
                 <div class="fila">
                     <div>
                         <label for="probabilidad">Probabilidad</label>
-                        <select id="probabilidad">
+                        <select id="probabilidad" aria-describedby="ayuda-probabilidad">
                             <option value="1">1 - Muy baja</option>
                             <option value="2">2 - Baja</option>
                             <option value="3" selected>3 - Media</option>
                             <option value="4">4 - Alta</option>
                             <option value="5">5 - Muy alta</option>
-                        </select>
+                        </select><p id="ayuda-probabilidad" class="ayuda"></p>
                     </div>
 
                     <div>
                         <label for="impacto">Impacto</label>
-                        <select id="impacto">
+                        <select id="impacto" aria-describedby="ayuda-impacto">
                             <option value="1">1 - Muy bajo</option>
                             <option value="2">2 - Bajo</option>
                             <option value="3">3 - Medio</option>
                             <option value="4" selected>4 - Alto</option>
                             <option value="5">5 - Muy alto</option>
-                        </select>
+                        </select><p id="ayuda-impacto" class="ayuda"></p>
                     </div>
                 </div>
+                <div class="prevaloracion"><div><span class="etiqueta">VISTA PREVIA · P × I</span><p id="calculo-previo" role="status"></p></div><span id="nivel-previo" class="badge-riesgo"></span><small>Valoración determinista preliminar. El análisis se genera al enviar el escenario.</small></div>
 
                 <div class="campo-rol">
                     <label for="rol_privacidad">Rol de la organización en este tratamiento</label>
@@ -103,18 +106,31 @@
                     <label class="check"><input type="checkbox" value="Académicos"> Académicos</label>
                 </fieldset>
 
+                <details class="configuracion-modelo"><summary>Modelo de IA local</summary>
+                    <label for="modelo">Modelo para el análisis</label>
+                    <select id="modelo"><option value="">Modelo configurado en el servidor</option></select>
+                    <p class="ayuda">Selecciona un modelo instalado. Su disponibilidad se consulta en el servicio local.</p>
+                </details>
                 <div class="acciones-formulario">
-                    <button type="submit">Evaluar riesgo</button>
+                    <button type="submit">Iniciar análisis de riesgos <span aria-hidden="true">→</span></button>
                     <button id="cancelar-analisis" type="button" class="boton-secundario" hidden>Cancelar análisis</button>
                 </div>
-                <p id="progreso-analisis" role="status" class="nota"></p>
             </form>
+            <p id="progreso-analisis" role="status" class="nota"></p>
+            <span id="tiempo-espera" class="nota" aria-hidden="true" hidden></span>
         </section>
 
         </div>
+
+        <section id="vista-resultados" tabindex="-1" role="region" aria-label="Respuesta estructurada del agente" hidden>
+            <div class="respuesta-intro"><span class="etiqueta">AGENTE PIMS V3 · RESPUESTA DEL ANÁLISIS</span><p>Revisa el resultado y contrasta las evidencias antes de decidir las acciones.</p></div>
+        <section class="resumen" aria-label="Resumen de la evaluación actual" aria-live="polite">
+            <article class="indicador"><p>Estado del análisis</p><strong id="resumen-estado">Sin evaluar</strong><small>Evaluación actual</small></article>
+            <article class="indicador azul"><p>Tu nivel de riesgo</p><strong id="resumen-nivel">—</strong><small id="resumen-puntaje">Matriz: probabilidad × impacto</small></article>
+            <article class="indicador violeta"><p>Riesgos identificados</p><strong id="resumen-riesgos">—</strong><small>Según el análisis generado</small></article>
+            <article class="indicador verde"><p>Medidas recomendadas</p><strong id="resumen-medidas">—</strong><small>Propuestas para revisión</small></article>
         </section>
 
-        <section id="vista-resultados" role="tabpanel" aria-labelledby="tab-resultados" hidden>
             <div id="vacio-resultados" class="panel estado-vacio">
                 <span class="vacio-icono" aria-hidden="true">◎</span>
                 <h2>Tu análisis aparecerá aquí</h2>
@@ -131,7 +147,7 @@
                 <div id="puntaje" class="puntaje"></div>
             </div>
 
-            <p id="modo" class="nota" aria-live="polite"></p>
+            <p id="resultado-escenario" class="escenario-resultado"></p><div class="acciones-respuesta"><button type="button" class="boton-secundario" data-ir-medidas>Revisar planes de tratamiento</button><button type="button" class="boton-secundario" data-ir-reportes>Exportar evaluación</button><button type="button" class="boton-secundario" data-ir-evaluacion>Evaluar otro escenario</button></div><p id="modo" class="nota" aria-live="polite"></p>
             <p id="mensaje" class="nota"></p>
             <p id="fuente-documental" class="nota"></p>
 
@@ -149,20 +165,25 @@
 
             <h3>Justificación</h3>
             <p id="justificacion"></p>
+            <details class="seccion-detalle"><summary>Matriz de apoyo · Probabilidad × impacto</summary><div id="matriz-resultado" class="matriz-panel"></div></details>
 
             <h3>Posibles consecuencias</h3>
             <ul id="consecuencias"></ul>
+            <h3>Recomendaciones del análisis</h3>
+            <ul id="recomendaciones-respuesta" class="lista-medidas"></ul>
 
-            <h3>Indicadores específicos de riesgo</h3>
+            <details class="seccion-detalle" open><summary>Indicadores específicos de riesgo</summary>
             <p class="nota">Propuestas para seguimiento. Los umbrales deben acordarse con el equipo; los valores actuales requieren medición.</p>
             <div id="indicadores"></div>
 
-            <h3>Posibles controles afectados · ISO/IEC 27701:2025</h3>
+            </details>
+            <details class="seccion-detalle" open><summary>Posibles controles afectados · ISO/IEC 27701:2025</summary>
             <p class="nota">Anexo A: controles de referencia. Anexo B: orientaciones. El catálogo resume 78 controles; la selección es temática y cada relación requiere verificar evidencia, rol y decisión de la SoA.</p>
             <div id="referencias-iso"></div>
             <ul id="avisos-revision" class="nota"></ul>
 
-            <h3>Fuentes documentales recuperadas · RAG</h3>
+            </details>
+            <details class="seccion-detalle" open><summary>Fuentes documentales recuperadas · RAG</summary>
             <p id="estado-rag" class="nota"></p>
             <p class="nota">La recuperación por similitud aporta contexto; no acredita por sí sola que una fuente sustente un riesgo o una medida.</p>
             <h4>Cómo se relacionan las fuentes con las medidas</h4>
@@ -170,13 +191,16 @@
             <h4>Documentos recuperados para consulta</h4>
             <div id="fuentes-rag"></div>
 
-            <h3>Ley 29733 · artículos relacionados con los riesgos</h3>
+            </details>
+            <details class="seccion-detalle" open><summary>Ley 29733 · artículos relacionados con los riesgos</summary>
             <p id="fuente-legal" class="nota"></p>
             <div id="referencias-ley"></div>
+</details>
 
         </section>
         </section>
 
+        </section>
         <section id="vista-medidas" role="tabpanel" aria-labelledby="tab-medidas" hidden>
             <div id="vacio-medidas" class="panel estado-vacio">
                 <span class="vacio-icono" aria-hidden="true">✓</span>
@@ -223,16 +247,27 @@
                     </div>
                     <button id="recargar-historial" type="button" class="boton-secundario">Actualizar historial</button>
                 </div>
-                <p id="estado-historial" role="status"></p>
+                <p class="datos-coleccion"><span id="total-evaluaciones">—</span> evaluaciones recibidas · <span id="alcance-historial">Consultando historial…</span></p><p id="estado-historial" role="status"></p>
                 <div class="tabla-contenedor"><table class="tabla-historial" role="table">
-                    <thead><tr><th scope="col">Fecha</th><th scope="col">Escenario</th><th scope="col">Riesgos</th><th scope="col">Acción</th></tr></thead>
+                    <thead><tr><th scope="col">Fecha</th><th scope="col">Identificador y escenario</th><th scope="col">Riesgos</th><th scope="col">Acción</th></tr></thead>
                     <tbody id="lista-historial" role="rowgroup"></tbody>
                 </table></div>
+                <nav class="paginacion" aria-label="Páginas del historial">
+                    <span id="pagina-historial" class="nota" role="status"></span>
+                    <button id="historial-anterior" type="button" class="boton-secundario">Anterior</button>
+                    <button id="historial-siguiente" type="button" class="boton-secundario">Siguiente</button>
+                </nav>
             </section>
             <section class="panel" id="panel-comparacion" hidden>
                 <div class="titulo-panel"><h2>Comparación y seguimiento del reporte</h2><p>Se conserva el mismo análisis original. Esta vista compara organización y seguimiento; no mide precisión normativa.</p></div>
                 <div id="metricas-comparacion"></div>
             </section>
+        </section>
+        <section id="vista-documentacion" role="tabpanel" aria-labelledby="tab-documentacion" hidden>
+            <section class="panel"><div class="titulo-panel"><h2>Inventario documental</h2><p>Fuentes disponibles en PostgreSQL. Los fragmentos citados se cotejan desde los resultados de cada evaluación.</p></div><div class="tratamiento-herramientas"><div class="tratamiento-busqueda"><label for="buscar-documentos">Buscar documentos</label><input id="buscar-documentos" type="search" placeholder="Código, nombre, versión o tipo…" aria-controls="lista-documentos"></div><button id="recargar-documentos" type="button" class="boton-secundario">Actualizar inventario</button></div><p class="datos-coleccion"><span id="total-documentos">—</span> fuentes disponibles · <span id="alcance-documentos">Consultando inventario…</span></p><p id="estado-documentos" role="status"></p><div id="lista-documentos"></div></section>
+        </section>
+        <section id="vista-reportes" role="tabpanel" aria-labelledby="tab-reportes" hidden>
+            <section class="panel"><div class="titulo-panel"><h2>Exportar la evaluación actual</h2><p>Conserva el contenido del análisis y sus referencias. Abre una evaluación del historial para recuperar sus reportes.</p></div><p id="estado-reportes" class="nota">Todavía no hay una evaluación seleccionada.</p><div class="exportaciones"><button id="exportar-reporte" class="boton-secundario" type="button" disabled>Descargar análisis · TXT</button><a id="imprimir-reporte" class="enlace-boton" target="_blank" rel="noopener" hidden>Reporte HTML / Imprimir PDF</a><div id="exportaciones-guardadas"></div></div><button type="button" class="boton-secundario" data-ir-historial>Consultar historial</button></section>
         </section>
         <dialog id="dialogo-plan" aria-labelledby="titulo-editar-plan">
             <form id="form-plan">
@@ -267,6 +302,13 @@
             </form>
         </dialog>
         <section id="error" class="error oculto" role="alert"></section>
+        </div>
+        <aside id="contexto-evidencia" class="contexto-evidencia" tabindex="0" aria-labelledby="titulo-evidencia">
+            <div class="evidencia-cabecera"><span class="etiqueta">CONTEXTO DOCUMENTAL</span><h2 id="titulo-evidencia">Evidencia del análisis</h2><p id="estado-evidencia" role="status">Sin evaluación seleccionada.</p><p id="alcance-evidencia">Se mostrarán solo las fuentes asociadas a la respuesta.</p></div>
+            <div id="contenido-evidencia"><div class="evidencia-vacia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 2H5v20h14V7Zm0 0v6h5M8 12h8m-8 4h6"/></svg><h3>El sustento aparece con la respuesta</h3><p>Después del análisis podrás explorar las fuentes recuperadas, los controles relacionados y su trazabilidad.</p><p>El inventario de documentos disponibles se consulta desde Documentos PIMS.</p></div></div>
+            <p class="evidencia-aviso">La recuperación documental no acredita por sí sola cumplimiento. Verifica la fuente, su vigencia y su aplicación al escenario.</p>
+        </aside>
+        </div>
     </main>
 
     <script src="{{ url_for('static', filename='js/app.js', v=versiones['js/app.js']) }}"></script>

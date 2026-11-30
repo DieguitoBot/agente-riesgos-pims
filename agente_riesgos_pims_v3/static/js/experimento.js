@@ -1,6 +1,8 @@
 let evaluacionActual = null;
 let planEnEdicion = null;
 let historialEvaluaciones = [];
+let paginaHistorial = 1;
+const filasPorPagina = 10;
 const estadosPlan = {propuesto: "Propuesto", en_revision: "En revisión", aprobado: "Aprobado", en_curso: "En curso", verificado: "Verificado", descartado: "Descartado"};
 
 async function solicitarGestion(url, opciones) {
@@ -25,10 +27,11 @@ function renderizarHistorial() {
     for (const item of historialEvaluaciones) {
         const fechaTexto = new Date(item.creado).toLocaleString("es");
         const origenTexto = ({referencia_aprobada: "Referencia de la versión aprobada", demostracion: "Demostración ficticia sin IA"})[item.procedencia] || "Evaluación con IA";
-        if (consulta && ![fechaTexto, item.titulo, origenTexto, String(item.riesgos)].some(v => String(v || "").toLocaleLowerCase("es").includes(consulta))) {
+        if (consulta && ![fechaTexto, item.id, item.titulo, origenTexto, String(item.riesgos)].some(v => String(v || "").toLocaleLowerCase("es").includes(consulta))) {
             continue;
         }
         visibles++;
+        if (visibles <= (paginaHistorial - 1) * filasPorPagina || visibles > paginaHistorial * filasPorPagina) continue;
         const fila = document.createElement("tr");
         fila.setAttribute("role", "row");
         for (const [titulo, valor] of [["Fecha", fechaTexto], ["Escenario", item.titulo], ["Riesgos", item.riesgos]]) {
@@ -37,6 +40,8 @@ function renderizarHistorial() {
             if (titulo === "Escenario") {
                 const origen = document.createElement("small"); origen.className = "origen-ensayo";
                 origen.textContent = origenTexto;
+                const identificador = document.createElement("small"); identificador.className = "id-historial";
+                identificador.textContent = item.id; celda.prepend(identificador);
                 celda.appendChild(origen);
             }
             fila.appendChild(celda);
@@ -53,19 +58,23 @@ function renderizarHistorial() {
                 document.getElementById("rol_privacidad").value = detalle.resultado.rol_privacidad;
                 document.querySelectorAll('fieldset input[type="checkbox"]').forEach(c => { c.checked = detalle.resultado.categorias.includes(c.value); });
                 presentarResultado({...detalle.resultado, experimento_id: item.id});
+                actualizarVistaPrevia();
                 cambiarPestana("medidas", true);
             } catch (error) { estado.textContent = error.message; }
             finally { abrir.disabled = false; }
         });
         celda.appendChild(abrir); fila.appendChild(celda); cuerpo.appendChild(fila);
     }
-    if (!historialEvaluaciones.length) {
-        estado.textContent = "Todavía no hay evaluaciones. Genera un análisis para iniciar la comparación.";
-    } else if (consulta) {
-        estado.textContent = `Mostrando ${visibles} de ${historialEvaluaciones.length} evaluaciones guardadas.`;
-    } else {
-        estado.textContent = `${historialEvaluaciones.length} evaluaciones guardadas.`;
-    }
+    const paginas = Math.max(1, Math.ceil(visibles / filasPorPagina));
+    if (paginaHistorial > paginas) { paginaHistorial = paginas; renderizarHistorial(); return; }
+    document.getElementById("pagina-historial").textContent = `Página ${paginaHistorial} de ${paginas}`;
+    document.getElementById("historial-anterior").disabled = paginaHistorial <= 1;
+    document.getElementById("historial-siguiente").disabled = paginaHistorial >= paginas;
+    estado.textContent = !historialEvaluaciones.length
+        ? "Todavía no hay evaluaciones. Genera un análisis para iniciar el historial."
+        : !visibles ? "No hay evaluaciones que coincidan con la búsqueda."
+        : `Mostrando ${(paginaHistorial - 1) * filasPorPagina + 1}–${Math.min(paginaHistorial * filasPorPagina, visibles)} de ${visibles} evaluaciones${consulta ? " que coinciden con la búsqueda" : " disponibles"}.`;
+
 }
 
 async function cargarHistorial() {
@@ -74,7 +83,13 @@ async function cargarHistorial() {
         const datos = await solicitarGestion("/api/experimento/evaluaciones");
         historialEvaluaciones = datos.evaluaciones || [];
         renderizarHistorial();
-    } catch (error) { estado.textContent = error.message; }
+        document.getElementById("total-evaluaciones").textContent = historialEvaluaciones.length;
+        document.getElementById("alcance-historial").textContent = "Últimas evaluaciones · máximo 100";
+    } catch (error) {
+        estado.textContent = error.message;
+        document.getElementById("total-evaluaciones").textContent = "—";
+        document.getElementById("alcance-historial").textContent = "Historial no disponible";
+    }
 }
 
 async function cargarEvaluacionActual(id) {
@@ -109,6 +124,14 @@ function enriquecerPlanes() {
         for (const texto of [`Responsable: ${plan.responsable || "por asignar"}`, `Plazo: ${plan.fecha_fin || "por acordar"}`, `${plan.actividades.filter(a => a.completada).length}/${plan.actividades.length} actividades completadas`,
              plan.probabilidad_residual !== null ? `Residual: ${plan.probabilidad_residual * plan.impacto_residual}/25` : "Residual: pendiente de reevaluación"]) {
             const p = document.createElement("p"); p.className = "detalle-seguimiento"; p.textContent = texto; celdas[3].appendChild(p);
+        }
+        if (plan.evidencia_verificacion) {
+            const evidencia = document.createElement("details");
+            const titulo = document.createElement("summary"); titulo.textContent = "Evidencia de verificación";
+            evidencia.appendChild(titulo);
+            parrafo(evidencia, plan.evidencia_verificacion);
+            parrafo(evidencia, `Verificado por: ${plan.verificado_por || "No informado"} · Fecha: ${plan.fecha_verificacion || "No informada"}`);
+            celdas[3].appendChild(evidencia);
         }
         celdas[0].querySelector(".fuentes-plan")?.remove();
         const fuentes = document.createElement("p"); fuentes.className = "fuentes-plan";
@@ -228,5 +251,12 @@ document.getElementById("form-plan").addEventListener("submit", async evento => 
 document.getElementById("agregar-actividad").addEventListener("click",() => agregarActividad());
 document.getElementById("cerrar-plan").addEventListener("click",() => document.getElementById("dialogo-plan").close());
 document.getElementById("recargar-historial").addEventListener("click",cargarHistorial);
-document.getElementById("buscar-historial").addEventListener("input",renderizarHistorial);
+document.getElementById("buscar-historial").addEventListener("input", () => { paginaHistorial = 1; renderizarHistorial(); });
 void cargarHistorial();
+
+document.getElementById("historial-anterior").addEventListener("click", () => {
+    if (paginaHistorial > 1) { paginaHistorial--; renderizarHistorial(); }
+});
+document.getElementById("historial-siguiente").addEventListener("click", () => {
+    paginaHistorial++; renderizarHistorial();
+});

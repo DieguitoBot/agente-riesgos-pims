@@ -22,10 +22,11 @@ function llenarLista(id, elementos) {
 
 form.addEventListener("submit", async (evento) => {
     evento.preventDefault();
+    if (controladorEvaluacion) return;
 
+    ultimoResultado = null;
     reiniciarResumen();
     cambiarPestana("evaluacion");
-    ultimoResultado = null;
     document.getElementById("exportar-reporte").disabled = true;
     document.getElementById("imprimir-reporte").hidden = true;
     resultado.classList.add("oculto");
@@ -35,13 +36,18 @@ form.addEventListener("submit", async (evento) => {
     const cancelar = document.getElementById("cancelar-analisis");
     boton.disabled = true;
     boton.textContent = "Analizando…";
+    form.setAttribute("aria-busy", "true");
+    document.getElementById("resumen-estado").textContent = "Procesando";
     cancelar.hidden = false;
     controladorEvaluacion = new AbortController();
     const progreso = document.getElementById("progreso-analisis");
     const inicio = Date.now();
-    progreso.textContent = "Esperando el análisis completo de Ollama. La carga del modelo y la lectura de la ISO pueden tardar varios minutos.";
+    progreso.textContent = "Procesando con IA local y recuperación documental. La solicitud puede tardar varios minutos; las fuentes disponibles se mostrarán al recibir la respuesta.";
+    const tiempo = document.getElementById("tiempo-espera");
+    tiempo.hidden = false;
+    tiempo.textContent = "Tiempo de espera: 0 s";
     const temporizador = setInterval(() => {
-        progreso.textContent = `Esperando respuesta: ${Math.floor((Date.now() - inicio) / 1000)} segundos. El resultado se mostrará cuando termine el análisis.`;
+        tiempo.textContent = `Tiempo de espera: ${Math.floor((Date.now() - inicio) / 1000)} s · Puedes consultar las otras secciones.`;
     }, 1000);
 
     document.getElementById("modelo").disabled = true;
@@ -79,16 +85,20 @@ form.addEventListener("submit", async (evento) => {
         const cancelado = error.name === "AbortError";
         document.getElementById("resumen-estado").textContent = cancelado ? "Cancelado" : "Sin resultado";
         cambiarPestana("evaluacion", true);
-        errorBox.textContent = cancelado ? "Evaluación cancelada por el usuario." : error.message;
+        errorBox.textContent = cancelado ? "Se canceló la espera en este navegador. El servidor puede seguir procesando y guardar la evaluación; revisa el historial antes de reintentar." : error.message;
         errorBox.classList.remove("oculto");
+        actualizarEvidencia(null);
     } finally {
         clearInterval(temporizador);
         controladorEvaluacion = null;
+        form.setAttribute("aria-busy", "false");
         cancelar.hidden = true;
         progreso.textContent = "";
+        tiempo.hidden = true;
+        tiempo.textContent = "";
         boton.disabled = false;
         document.getElementById("modelo").disabled = false;
-        boton.textContent = "Evaluar riesgo";
+        boton.textContent = "Iniciar análisis de riesgos";
     }
 });
 
@@ -213,7 +223,13 @@ function mostrarComplemento(contenido) {
 function mostrarProcedenciaPims(tarjeta, fuente) {
     if (!fuente.codigo_documental) return;
     parrafo(tarjeta, `${fuente.codigo_documental} · Versión ${fuente.version} · ${fuente.localizador}`);
-    parrafo(tarjeta, `SIMULACIÓN ACADÉMICA · ${fuente.aprobacion} · SHA256: ${fuente.sha256}`);
+    parrafo(tarjeta, `SIMULACIÓN ACADÉMICA · ${fuente.aprobacion}`);
+    const procedencia = document.createElement("details");
+    const titulo = document.createElement("summary");
+    titulo.textContent = "Identidad y cotejo documental";
+    procedencia.appendChild(titulo);
+    parrafo(procedencia, `SHA256: ${fuente.sha256}`);
+    tarjeta.appendChild(procedencia);
     if (/^[a-f0-9]{64}$/.test(fuente.sha256) && Number.isInteger(fuente.fragmento)) {
         const enlace = document.createElement("a");
         enlace.href = `/api/fuente-rag/${fuente.sha256}/${fuente.fragmento}`;
@@ -283,21 +299,46 @@ comprobarOllama();
 
 // Navegación accesible con teclado y paneles independientes.
 function cambiarPestana(nombre, enfocar = false) {
+    const secciones = {
+        evaluacion: ["Agente de Riesgos", "Evaluación inteligente de riesgos de privacidad, con sustento documental."],
+        resultados: ["Respuesta del agente", "Explora los riesgos identificados, su justificación y la evidencia disponible."],
+        medidas: ["Planes de tratamiento", "Organiza acciones, responsables y evidencias por riesgo."],
+        historial: ["Historial de evaluaciones", "Recupera un análisis y continúa su seguimiento."],
+        documentacion: ["Documentación PIMS", "Consulta el inventario de fuentes documentales disponibles."],
+        reportes: ["Reportes y exportaciones", "Conserva el análisis y el seguimiento en el formato que necesitas."]
+    };
+    if (!secciones[nombre]) return;
+    document.getElementById("titulo-seccion").textContent = secciones[nombre][0];
+    document.getElementById("ruta-seccion").textContent = secciones[nombre][0];
+    document.getElementById("descripcion-seccion").textContent = secciones[nombre][1];
+    const ruta = nombre === "resultados" ? "evaluacion" : nombre;
+    document.getElementById("contenido-principal").dataset.vista = nombre;
+    document.getElementById("entrada-agente").hidden = nombre === "resultados";
+    document.getElementById("vista-resultados").hidden = nombre !== "resultados";
+    const anterior = document.querySelector('[role="tab"][aria-selected="true"]')?.id.replace("tab-", "");
+    if (anterior !== nombre) posicionesSecciones.set(anterior, window.scrollY);
     document.querySelectorAll('[role="tab"]').forEach(tab => {
-        const activo = tab.id === `tab-${nombre}`;
+        const activo = tab.id === `tab-${ruta}`;
         tab.setAttribute("aria-selected", String(activo));
         tab.tabIndex = activo ? 0 : -1;
         document.getElementById(tab.getAttribute("aria-controls")).hidden = !activo;
-        if (activo && enfocar) tab.focus();
+        if (activo && enfocar) tab.focus({preventScroll: true});
     });
+    asegurarNavegacionVisible();
+    actualizarVisibilidadEvidencia();
+    if (nombre === "resultados") {
+        document.getElementById("vista-resultados").focus({preventScroll: true});
+        window.scrollTo({top: 0, behavior: "instant"});
+    } else if (anterior !== nombre) window.scrollTo({top: posicionesSecciones.get(nombre) || 0, behavior: "instant"});
 }
+const posicionesSecciones = new Map();
 const pestanas = [...document.querySelectorAll('[role="tab"]')];
 pestanas.forEach((tab, indice) => {
     tab.addEventListener("click", () => cambiarPestana(tab.id.replace("tab-", "")));
     tab.addEventListener("keydown", evento => {
         let siguiente;
-        if (evento.key === "ArrowRight") siguiente = (indice + 1) % pestanas.length;
-        if (evento.key === "ArrowLeft") siguiente = (indice + pestanas.length - 1) % pestanas.length;
+        if (["ArrowRight", "ArrowDown"].includes(evento.key)) siguiente = (indice + 1) % pestanas.length;
+        if (["ArrowLeft", "ArrowUp"].includes(evento.key)) siguiente = (indice + pestanas.length - 1) % pestanas.length;
         if (evento.key === "Home") siguiente = 0;
         if (evento.key === "End") siguiente = pestanas.length - 1;
         if (siguiente === undefined) return;
@@ -314,8 +355,12 @@ document.querySelectorAll("[data-ir-evaluacion]").forEach(boton => {
 
 function reiniciarResumen() {
     reiniciarGestion();
+    document.getElementById("tab-resultados").disabled = true;
+    actualizarEvidencia(null, true);
     document.getElementById("resumen-estado").textContent = "Analizando…";
     document.getElementById("resumen-nivel").textContent = "—";
+    delete document.getElementById("resumen-nivel").closest(".indicador").dataset.riesgo;
+    actualizarExportaciones();
     document.getElementById("resumen-puntaje").textContent = "Matriz: probabilidad × impacto";
     document.getElementById("resumen-riesgos").textContent = "—";
     document.getElementById("resumen-medidas").textContent = "—";
@@ -326,7 +371,9 @@ function reiniciarResumen() {
 
 function actualizarResumen(contenido) {
     document.getElementById("resumen-estado").textContent = "Completado";
+    document.getElementById("tab-resultados").disabled = false;
     document.getElementById("resumen-nivel").textContent = contenido.nivel;
+    document.getElementById("resumen-nivel").closest(".indicador").dataset.riesgo = contenido.nivel;
     document.getElementById("resumen-puntaje").textContent = `${contenido.puntaje} de 25 · Tu valoración`;
     document.getElementById("resumen-riesgos").textContent = contenido.analisis_ia.riesgos_identificados.length;
     document.getElementById("resumen-medidas").textContent = contenido.recomendaciones.length;
@@ -433,6 +480,9 @@ function presentarResultado(contenido) {
     imprimir.hidden = !contenido.experimento_id;
     if (contenido.experimento_id) imprimir.href = `/api/experimento/evaluaciones/${encodeURIComponent(contenido.experimento_id)}/reporte?formato=html`;
     resultado.dataset.nivel = contenido.nivel;
+    document.getElementById("resultado-escenario").textContent = contenido.descripcion || "Descripción no informada en este reporte.";
+    mostrarMatriz(contenido.probabilidad, contenido.impacto);
+    actualizarVistaPrevia();
     document.getElementById("nivel").textContent = `Nivel ${contenido.nivel}`;
     document.getElementById("puntaje").textContent = `${contenido.puntaje}/25`;
     document.getElementById("justificacion").textContent = contenido.justificacion;
@@ -454,15 +504,19 @@ function presentarResultado(contenido) {
     llenarLista("consecuencias", contenido.analisis_ia.consecuencias.length
         ? contenido.analisis_ia.consecuencias : ["Consulta las consecuencias descritas en la justificación del informe breve."]);
     llenarLista("recomendaciones", contenido.recomendaciones);
+    llenarLista("recomendaciones-respuesta", contenido.recomendaciones);
 
     mostrarComplemento(contenido);
     ultimoResultado = contenido;
+    actualizarEvidencia(contenido);
     document.getElementById("exportar-reporte").disabled = false;
     const doc = contenido.documentacion_iso;
     document.getElementById("fuente-documental").textContent = doc
         ? `Documento ISO: ${doc.estado}. Secciones recuperadas: ${doc.secciones.map(s => s.seccion).join(", ") || "ninguna"}. ${doc.mensaje}` : "";
     resultado.classList.remove("oculto");
     actualizarResumen(contenido);
+    actualizarExportaciones();
+    posicionesSecciones.delete("resultados");
     cambiarPestana("resultados", true);
     if (contenido.modo === "demostracion") {
         document.getElementById("modo").textContent = "Demostración ficticia · sin IA ni referencias normativas";
@@ -470,3 +524,237 @@ function presentarResultado(contenido) {
     }
     void cargarEvaluacionActual(contenido.experimento_id);
 }
+
+
+// Presentation-only projection of skills.evaluacion_riesgo._nivel_riesgo.
+// Bands: 1–5, 6–11, 12–19, 20–25. This never replaces the server response.
+function nivelVisual(puntaje) {
+    return puntaje >= 20 ? "Crítico" : puntaje >= 12 ? "Alto" : puntaje >= 6 ? "Medio" : "Bajo";
+}
+function actualizarVistaPrevia() {
+    const p = Number(document.getElementById("probabilidad").value);
+    const i = Number(document.getElementById("impacto").value);
+    const probabilidades = ["", "Muy baja: ocurrencia excepcional.", "Baja: poco probable en el contexto descrito.", "Media: ocurrencia posible.", "Alta: ocurrencia probable.", "Muy alta: ocurrencia muy probable o frecuente."];
+    const impactos = ["", "Muy bajo: consecuencias limitadas para las personas.", "Bajo: perjuicio menor y acotado.", "Medio: perjuicio relevante para las personas.", "Alto: consecuencias graves para las personas.", "Muy alto: consecuencias de máxima gravedad."];
+    document.getElementById("ayuda-probabilidad").textContent = probabilidades[p];
+    document.getElementById("ayuda-impacto").textContent = impactos[i];
+    document.getElementById("calculo-previo").textContent = `${p} × ${i} = ${p * i}/25`;
+    const badge = document.getElementById("nivel-previo");
+    badge.dataset.riesgo = nivelVisual(p * i);
+    badge.textContent = `${nivelVisual(p * i).toLocaleUpperCase("es")} · ${p * i}/25`;
+}
+for (const id of ["probabilidad", "impacto"]) document.getElementById(id).addEventListener("change", actualizarVistaPrevia);
+actualizarVistaPrevia();
+
+function mostrarMatriz(probabilidad, impacto) {
+    const contenedor = document.getElementById("matriz-resultado");
+    contenedor.replaceChildren();
+    if (![probabilidad, impacto].every(n => Number.isInteger(n) && n >= 1 && n <= 5)) return;
+    const intro = document.createElement("div");
+    const h = document.createElement("h3"); h.textContent = "Matriz de la evaluación"; intro.appendChild(h);
+    parrafo(intro, `Probabilidad ${probabilidad}/5 · Impacto ${impacto}/5. La celda con borde corresponde a tu valoración.`);
+    const leyenda = document.createElement("div"); leyenda.className = "leyenda-riesgos";
+    for (const [nivel, banda] of [["Bajo", "1–5"], ["Medio", "6–11"], ["Alto", "12–19"], ["Crítico", "20–25"]]) {
+        const etiqueta = document.createElement("span"); etiqueta.dataset.riesgo = nivel; etiqueta.textContent = `${nivel} ${banda}`; leyenda.appendChild(etiqueta);
+    }
+    intro.appendChild(leyenda); contenedor.appendChild(intro);
+    const tabla = document.createElement("table"); tabla.className = "matriz";
+    const caption = document.createElement("caption"); caption.textContent = "Probabilidad ↑ · Impacto → · Puntaje P × I"; tabla.appendChild(caption);
+    const head = document.createElement("thead"); const cabecera = document.createElement("tr");
+    for (const texto of ["P / I", 1, 2, 3, 4, 5]) { const th = document.createElement("th"); th.scope = "col"; th.textContent = texto; cabecera.appendChild(th); }
+    head.appendChild(cabecera); tabla.appendChild(head);
+    const cuerpo = document.createElement("tbody");
+    for (let p = 5; p >= 1; p--) {
+        const fila = document.createElement("tr"); const th = document.createElement("th"); th.scope = "row"; th.textContent = p; fila.appendChild(th);
+        for (let i = 1; i <= 5; i++) {
+            const celda = document.createElement("td"); const nivel = nivelVisual(p * i);
+            celda.dataset.riesgo = nivel; celda.textContent = p * i;
+            celda.setAttribute("aria-label", `Probabilidad ${p}, impacto ${i}: ${nivel}, ${p * i}/25`);
+            celda.title = `P ${p} × I ${i} · ${nivel} · ${p * i}/25`;
+            if (p === probabilidad && i === impacto) celda.setAttribute("aria-current", "true");
+            fila.appendChild(celda);
+        }
+        cuerpo.appendChild(fila);
+    }
+    tabla.appendChild(cuerpo); contenedor.appendChild(tabla);
+}
+
+document.getElementById("alternar-sidebar").addEventListener("click", evento => {
+    const colapsada = document.body.classList.toggle("sidebar-colapsada");
+    evento.currentTarget.setAttribute("aria-expanded", String(!colapsada));
+    evento.currentTarget.setAttribute("aria-label", colapsada ? "Expandir navegación" : "Colapsar navegación");
+    evento.currentTarget.firstChild.textContent = colapsada ? "› " : "‹ ";
+});
+document.querySelectorAll("[data-ir-historial]").forEach(b => b.addEventListener("click", () => cambiarPestana("historial", true)));
+
+function actualizarExportaciones() {
+    const contenedor = document.getElementById("exportaciones-guardadas"); contenedor.replaceChildren();
+    const id = ultimoResultado?.experimento_id;
+    document.getElementById("estado-reportes").textContent = ultimoResultado
+        ? `Evaluación seleccionada: ${id || ultimoResultado.evaluacion_id || "sin identificador persistido"}. ${ultimoResultado.nivel} · ${ultimoResultado.puntaje}/25.`
+        : "Todavía no hay una evaluación seleccionada.";
+    if (!id) return;
+    for (const [formato, titulo] of [["csv", "Tabla de tratamiento · CSV"], ["txt", "Análisis con plan · TXT"], ["base", "Reporte original · TXT"]]) {
+        const a = document.createElement("a"); a.className = "enlace-boton secundario";
+        a.href = `/api/experimento/evaluaciones/${encodeURIComponent(id)}/reporte?formato=${formato}`;
+        a.textContent = titulo; contenedor.appendChild(a);
+    }
+}
+let documentosDisponibles = [];
+async function cargarDocumentos() {
+    const estado = document.getElementById("estado-documentos");
+    const boton = document.getElementById("recargar-documentos"); boton.disabled = true;
+    estado.textContent = "Consultando el inventario documental…";
+    document.getElementById("lista-documentos").setAttribute("aria-busy", "true");
+    try {
+        const respuesta = await fetch("/api/documentos");
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.error || `No se pudo consultar el inventario (HTTP ${respuesta.status}).`);
+        documentosDisponibles = datos.documentos || [];
+        document.getElementById("total-documentos").textContent = documentosDisponibles.length;
+        document.getElementById("alcance-documentos").textContent = "Fuentes del inventario disponible";
+        document.getElementById("estado-base").textContent = "Disponible";
+        document.getElementById("detalle-base").textContent = "Inventario consultado en PostgreSQL";
+        renderizarDocumentos();
+    } catch (error) {
+        estado.textContent = error.message;
+        documentosDisponibles = []; document.getElementById("lista-documentos").replaceChildren();
+        document.getElementById("total-documentos").textContent = "—";
+        document.getElementById("alcance-documentos").textContent = "Inventario no disponible";
+        document.getElementById("estado-base").textContent = "Sin verificar";
+        document.getElementById("detalle-base").textContent = "No se pudo consultar el inventario";
+    } finally { boton.disabled = false; document.getElementById("lista-documentos").setAttribute("aria-busy", "false"); }
+}
+function renderizarDocumentos() {
+    const contenedor = document.getElementById("lista-documentos"); contenedor.replaceChildren();
+    const consulta = document.getElementById("buscar-documentos").value.trim().toLocaleLowerCase("es");
+    const grupos = new Map(); let visibles = 0;
+    for (const doc of documentosDisponibles) {
+        const meta = doc.metadatos || {};
+        if (consulta && ![doc.clave, doc.categoria, ...Object.values(meta)].join(" ").toLocaleLowerCase("es").includes(consulta)) continue;
+        visibles++;
+        const categoria = meta.codigo_documental ? "Documentación PIMS" : /normativa|iso|ley/i.test(doc.categoria) ? "Normativa" : /institucional/i.test(doc.categoria) ? "Documentación institucional" : "Otras fuentes";
+        if (!grupos.has(categoria)) grupos.set(categoria, []);
+        grupos.get(categoria).push(doc);
+    }
+    for (const [nombre, documentos] of grupos) {
+        const grupo = document.createElement("section"); grupo.className = "grupo-documentos";
+        const h = document.createElement("h3"); h.textContent = `${nombre} · ${documentos.length}`; grupo.appendChild(h);
+        for (const doc of documentos) {
+            const meta = doc.metadatos || {}; const tarjeta = document.createElement("article"); tarjeta.className = "documento";
+            const info = document.createElement("div"); const codigo = document.createElement("span"); codigo.className = "codigo";
+            codigo.textContent = meta.codigo_documental || doc.clave; info.appendChild(codigo);
+            const titulo = document.createElement("h4"); titulo.textContent = meta.titulo || String(doc.clave).split("/").pop(); info.appendChild(titulo);
+            parrafo(info, `Versión: ${meta.version || "No declarada"} · Tipo: ${doc.categoria || "No informado"}`);
+            tarjeta.appendChild(info);
+            const estado = document.createElement("p"); estado.textContent = meta.aprobacion || meta.estado || meta.verificacion || "Estado no declarado"; tarjeta.appendChild(estado);
+            const detalle = document.createElement("details"); const sum = document.createElement("summary"); sum.textContent = "Procedencia y metadatos disponibles"; detalle.appendChild(sum);
+            for (const [clave, valor] of Object.entries(meta)) {
+                if (valor !== null && typeof valor !== "object") parrafo(detalle, `${clave.replaceAll("_", " ")}: ${valor}`);
+            }
+            parrafo(detalle, `Fragmentos: ${doc.fragmentos ?? "No informado"} · Indexados: ${doc.indexados ?? "No informado"}`);
+            parrafo(detalle, `SHA256: ${doc.sha256 || "No informado"}`);
+            tarjeta.appendChild(detalle); grupo.appendChild(tarjeta);
+        }
+        contenedor.appendChild(grupo);
+    }
+    document.getElementById("estado-documentos").textContent = documentosDisponibles.length ? `Mostrando ${visibles} de ${documentosDisponibles.length} fuentes documentales.` : "No hay documentos disponibles en el inventario.";
+}
+document.getElementById("buscar-documentos").addEventListener("input", renderizarDocumentos);
+document.getElementById("recargar-documentos").addEventListener("click", cargarDocumentos);
+cargarDocumentos();
+
+const navegacionMovil = window.matchMedia("(max-width: 600px)");
+function asegurarNavegacionVisible() {
+    if (!window.matchMedia("(max-width: 600px)").matches) return;
+    const lista = document.querySelector('[role="tablist"]');
+    const activo = lista.querySelector('[aria-selected="true"]');
+    const rect = activo.getBoundingClientRect();
+    const borde = lista.getBoundingClientRect();
+    lista.scrollLeft += rect.left - borde.left - (lista.clientWidth - rect.width) / 2;
+}
+function orientarNavegacion() {
+    document.querySelector('[role="tablist"]').setAttribute("aria-orientation", navegacionMovil.matches ? "horizontal" : "vertical");
+    asegurarNavegacionVisible();
+}
+navegacionMovil.addEventListener("change", orientarNavegacion);
+orientarNavegacion();
+
+
+// Evidence is scoped to the selected response, never to a fictitious agent stage.
+let evidenciaOculta = false;
+function actualizarVisibilidadEvidencia() {
+    const vista = document.getElementById("contenido-principal").dataset.vista;
+    const agente = ["evaluacion", "resultados"].includes(vista);
+    document.getElementById("alcance-evidencia").textContent = ultimoResultado
+        ? (vista === "evaluacion" ? "Fuentes de la respuesta seleccionada. El nuevo escenario todavía no ha sido analizado." : "Referencias devueltas por el servidor para esta evaluación.")
+        : "Se mostrarán solo las fuentes asociadas a la respuesta.";
+    document.getElementById("contexto-evidencia").hidden = !agente || evidenciaOculta;
+    document.querySelector(".workspace-layout").classList.toggle("sin-evidencia", !agente || evidenciaOculta);
+    const boton = document.getElementById("alternar-evidencia");
+    boton.hidden = !agente;
+    boton.setAttribute("aria-expanded", String(agente && !evidenciaOculta));
+    boton.textContent = evidenciaOculta ? "Mostrar evidencia" : "Ocultar evidencia";
+    document.getElementById("tab-resultados").hidden = !agente || vista === "resultados";
+}
+document.getElementById("alternar-evidencia").addEventListener("click", () => {
+    evidenciaOculta = !evidenciaOculta;
+    actualizarVisibilidadEvidencia();
+    if (!evidenciaOculta) {
+        const panel = document.getElementById("contexto-evidencia");
+        if (window.matchMedia("(max-width: 1199px)").matches) panel.scrollIntoView({block: "start", behavior: "instant"});
+        panel.focus({preventScroll: true});
+    }
+});
+document.getElementById("tab-resultados").addEventListener("click", () => cambiarPestana("resultados", true));
+for (const nombre of ["medidas", "reportes"]) {
+    document.querySelectorAll(`[data-ir-${nombre}]`).forEach(b => b.addEventListener("click", () => cambiarPestana(nombre, true)));
+}
+function actualizarEvidencia(contenido, procesando = false) {
+    const cuerpo = document.getElementById("contenido-evidencia");
+    const estado = document.getElementById("estado-evidencia");
+    cuerpo.replaceChildren();
+    if (!contenido) {
+        estado.textContent = procesando ? "Solicitud en proceso · esperando respuesta." : "Sin evaluación seleccionada.";
+        const vacio = document.createElement("div"); vacio.className = "evidencia-vacia";
+        const titulo = document.createElement("h3"); titulo.textContent = procesando ? "Esperando el sustento del análisis" : "El sustento aparece con la respuesta";
+        vacio.appendChild(titulo);
+        parrafo(vacio, procesando ? "Las referencias se mostrarán cuando el servidor entregue el análisis. No hay información sobre etapas intermedias." : "Después del análisis podrás explorar las fuentes recuperadas, los controles relacionados y su trazabilidad.");
+        cuerpo.appendChild(vacio); return;
+    }
+    const id = contenido.experimento_id || contenido.evaluacion_id;
+    estado.textContent = id ? `Evaluación: ${id}` : "Evidencia de la evaluación actual";
+    const grupos = [
+        ["Controles ISO relacionados", contenido.referencias_iso || []],
+        ["Referencias legales relacionadas", contenido.referencias_ley || []],
+        ["Aplicaciones RAG declaradas", contenido.referencias_rag || []],
+        ["Fragmentos y fuentes recuperados", contenido.fuentes_rag || []]
+    ];
+    let total = 0;
+    for (const [nombre, fuentes] of grupos) {
+        if (!fuentes.length) continue;
+        total += fuentes.length;
+        const seccion = document.createElement("section"); seccion.className = "evidencia-grupo";
+        const titulo = document.createElement("h3"); titulo.textContent = `${nombre} · ${fuentes.length}`; seccion.appendChild(titulo);
+        for (const fuente of fuentes) {
+            const tarjeta = document.createElement("details"); tarjeta.className = "evidencia-item";
+            const sum = document.createElement("summary");
+            sum.textContent = [fuente.codigo_documental || fuente.codigo || (fuente.articulo ? `Artículo ${fuente.articulo}` : fuente.fuente_id || fuente.id), fuente.nombre || fuente.titulo || (fuente.archivo ? fuente.archivo.split("/").pop() : "Referencia sin nombre")].filter(Boolean).join(" · ");
+            tarjeta.appendChild(sum);
+            for (const [campo, etiqueta] of [["estado", "Estado informado"], ["riesgo", "Riesgo relacionado"], ["version", "Versión"], ["archivo", "Origen"], ["localizador", "Localizador"], ["pagina", "Página"], ["fragmento", "Fragmento"], ["linea", "Línea"], ["evidencia", "Evidencia citada"], ["cita_normativa", "Cita normativa"], ["cita", "Cita"], ["texto", "Fragmento recuperado"], ["aplicacion", "Aplicación propuesta"], ["sha256", "SHA256"]]) {
+                if (fuente[campo] !== null && fuente[campo] !== undefined && fuente[campo] !== "") parrafo(tarjeta, `${etiqueta}: ${fuente[campo]}`);
+            }
+            if (!fuente.estado) parrafo(tarjeta, "No se informa un estado de validación en esta referencia.");
+            let url = fuente.fuente;
+            if (fuente.codigo_documental && /^[a-f0-9]{64}$/.test(fuente.sha256) && Number.isInteger(fuente.fragmento)) url = `/api/fuente-rag/${fuente.sha256}/${fuente.fragmento}`;
+            if (typeof url === "string" && /^\/api\/fuente-(?:iso|ley|rag)\//.test(url)) {
+                const enlace = document.createElement("a"); enlace.href = url; enlace.target = "_blank"; enlace.rel = "noopener noreferrer"; enlace.textContent = "Cotejar fuente documental"; tarjeta.appendChild(enlace);
+            }
+            seccion.appendChild(tarjeta);
+        }
+        cuerpo.appendChild(seccion);
+    }
+    if (!total) parrafo(cuerpo, "Esta evaluación no incluye referencias documentales. No se presume sustento ni cumplimiento.");
+    if (contenido.estado_rag) parrafo(cuerpo, contenido.estado_rag);
+}
+actualizarVisibilidadEvidencia();
