@@ -12,7 +12,7 @@ from skills.reporte import generar_reporte
 from skills.revision_contenido import revisar_contenido
 from knowledge.evidencia_rag import validar_citas_rag
 from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
-from llm.ollama_client import OllamaError, analizar_con_ollama
+from llm.ollama_client import OllamaError, OllamaTimeoutError, analizar_con_ollama
 
 
 PALABRAS_RIESGO = {
@@ -193,7 +193,7 @@ def _validar_entradas(descripcion, probabilidad, impacto, categorias):
 
 
 @medir('evaluacion.total')
-def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_privacidad="no_definido", modelo=None):
+def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_privacidad="no_definido", modelo=None, evaluacion_id=None):
     """Skill híbrida: Python fija las cifras; Ollama analiza o se usan reglas.
 
     No requiere Flask. Probabilidad e impacto son enteros asignados por el usuario.
@@ -204,8 +204,13 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
         raise ValueError("Rol de privacidad inválido.")
     if modelo is not None:
         obtener_configuracion(modelo)  # Validar sin modificar el entorno compartido.
+    if evaluacion_id is not None:
+        try:
+            evaluacion_id = str(uuid.UUID(str(evaluacion_id)))
+        except (ValueError, TypeError) as exc:
+            raise ValueError("evaluacion_id debe ser un UUID válido.") from exc
     resultado = _evaluar_con_reglas(descripcion, probabilidad, impacto, categorias)
-    resultado['evaluacion_id'] = str(uuid.uuid4())
+    resultado['evaluacion_id'] = evaluacion_id or str(uuid.uuid4())
     resultado['fecha_evaluacion'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     resultado['version_reporte'] = 'PIMS-RIE-06 / 1.0'
     resultado["rol_privacidad"] = rol_privacidad
@@ -244,6 +249,7 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
     resultado['documentacion_iso']['secciones'] = [
         {k: v for k, v in f.items() if k != 'texto'} for f in documento['fragmentos']]
     resultado['estado_rag'] = rag['estado'] + ': ' + rag['mensaje']
+    timeout_remoto_incierto = False
     try:
         analisis = analizar_con_ollama(contexto)
         disponible = True
@@ -252,6 +258,7 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
             mensaje = ('Informe breve generado por IA tras fallar el formato detallado. '
                        'Sin valoración numérica IA ni referencias normativas verificadas.')
     except OllamaError as exc:
+        timeout_remoto_incierto = isinstance(exc, OllamaTimeoutError)
         tipos = _detectar_riesgos(descripcion)
         analisis = {
             "riesgos_identificados": [
@@ -310,6 +317,8 @@ def evaluar_riesgo(descripcion, probabilidad, impacto, categorias=None, rol_priv
                                     else 'pendiente_de_revision') if disponible else 'sin_analisis_ia'
     if resultado['alertas_contenido']:
         resultado['mensaje'] += ' Borrador con alertas de coherencia; revisar antes de utilizar.'
+    if timeout_remoto_incierto:
+        resultado['timeout_remoto_incierto'] = True
     resultado['reporte_ia_generado'] = disponible
     resultado['reporte_texto'] = generar_reporte(resultado)
     return resultado

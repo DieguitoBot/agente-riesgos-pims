@@ -165,7 +165,10 @@ def recuperar_contexto_rag(consulta, k=12, incluir_metodologia=False):
                     semanticos = semanticos[:30]
                     if semanticos:
                         metodo = 'semántica + términos sobre PostgreSQL'
-                except (RequestException, OSError, ValueError, RuntimeError):
+                except (RequestException, OSError, ValueError, RuntimeError) as exc:
+                    from config import TiempoTrabajoExcedido
+                    if isinstance(exc, TiempoTrabajoExcedido):
+                        raise
                     metodo = 'términos BM25 sobre PostgreSQL (embeddings no disponibles)'
         datos = seleccionar(consulta, fragmentos, semanticos, k, incluir_metodologia)
         for dato in datos:

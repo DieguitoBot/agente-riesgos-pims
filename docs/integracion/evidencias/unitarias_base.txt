@@ -1,0 +1,158 @@
+test_entradas_invalidas (test_api.TestAPI) ... ok
+test_evaluacion_fallback (test_api.TestAPI) ... ok
+test_evaluacion_llm (test_api.TestAPI) ... ok
+test_llm_invalido_modelo_ausente_y_timeout_usan_fallback (test_api.TestAPI) ... ok
+test_rutas_frontend (test_api.TestAPI) ... ok
+test_status_sin_servicio_y_con_modelo (test_api.TestAPI) ... ok
+test_acceso_documental_protege_fuentes_remotas_y_permite_local_y_token (test_auditoria_regresion.TestAuditoriaRegresion) ... ok
+test_descripcion_corta_y_descripcion_excesiva (test_auditoria_regresion.TestAuditoriaRegresion) ... ok
+test_palabra_informacion_no_dispara_falsos_positivos_iso_ni_ley (test_auditoria_regresion.TestAuditoriaRegresion) ... ok
+test_referencias_ley_conservan_sha256_y_html_muestra_indicadores_y_titulo (test_auditoria_regresion.TestAuditoriaRegresion) ... ok
+test_verificado_sin_actividades_se_rechaza (test_auditoria_regresion.TestAuditoriaRegresion) ... ok
+test_api_exporta_todos_los_riesgos_e_indicadores (test_calidad_reporte.TestCalidadReporte) ... ok
+test_api_y_exportacion_conservan_solo_citas_rag_verificadas (test_calidad_reporte.TestCalidadReporte) ... ok
+test_cita_invalida_pide_reparacion_antes_de_publicar (test_calidad_reporte.TestCalidadReporte) ... ok
+test_cita_rag_conserva_procedencia (test_calidad_reporte.TestCalidadReporte) ... ok
+test_citas_del_contrato_son_extractos_literales_acotados (test_calidad_reporte.TestCalidadReporte) ... ok
+test_contrato_acepta_reportes_sin_cupos_de_contenido (test_calidad_reporte.TestCalidadReporte) ... ok
+test_contrato_restringe_hechos_y_fuentes_sin_mutar_otras_solicitudes (test_calidad_reporte.TestCalidadReporte) ... ok
+test_contrato_vincula_cada_cita_con_su_fuente (test_calidad_reporte.TestCalidadReporte) ... ok
+test_descarta_citas_o_hechos_inventados_y_fuente_inexistente (test_calidad_reporte.TestCalidadReporte) ... ok
+test_descripcion_larga_sin_frases_no_impone_evidencia_ajena (test_calidad_reporte.TestCalidadReporte) ... ok
+test_evidencia_inventada_no_se_publica (test_calidad_reporte.TestCalidadReporte) ... ok
+test_indicador_con_aritmetica_arbitraria_se_descarta (test_calidad_reporte.TestCalidadReporte) ... ok
+test_presupuesto_configurable_y_truncamiento_no_publicable (test_calidad_reporte.TestCalidadReporte) ... ok
+test_prompt_conserva_fuentes_sin_duplicar_esquema (test_calidad_reporte.TestCalidadReporte) ... ok
+test_qwen_reciente_no_consume_salida_en_razonamiento (test_calidad_reporte.TestCalidadReporte) ... ok
+test_reintento_conserva_documentos_y_corrige_evidencia (test_calidad_reporte.TestCalidadReporte) ... ok
+test_api_completa_con_respuesta_http_simulada (test_complementos.TestComplementos) ... ok
+test_codigo_inventado_y_codigo_2019_descartados_en_toda_api (test_complementos.TestComplementos) ... ok
+test_discrepancia_calculada_sin_sobrescribir_usuario (test_complementos.TestComplementos) ... ok
+test_evidencia_inventada_o_riesgo_desconectado_se_omiten (test_complementos.TestComplementos) ... ok
+test_opinion_invalida_se_rechaza (test_complementos.TestComplementos) ... ok
+test_opinion_sin_datos (test_complementos.TestComplementos) ... ok
+test_referencia_canonica_y_medicion_no_inventada (test_complementos.TestComplementos) ... ok
+test_rol_filtra_controles_especificos (test_complementos.TestComplementos) ... ok
+test_rol_invalido_no_consulta_modelo (test_complementos.TestComplementos) ... ok
+test_sin_ollama_no_finge_opinion_ni_control (test_complementos.TestComplementos) ... ok
+test_html_escapa_escenario_y_preserva_exportaciones (test_consolidacion.TestConsolidacion) ... ok
+test_ocr_corrige_solo_identificador_conserva_original_y_limites (test_consolidacion.TestConsolidacion) ... ok
+test_reporte_identificable_y_campos_pendientes_explicitos (test_consolidacion.TestConsolidacion) ... ok
+test_soa_revisa_universo_por_rol_sin_implementaciones_inventadas (test_consolidacion.TestConsolidacion) ... ok
+test_iso_core_tablas_y_guias_en_postgres (test_consolidacion.TestNormativaSQLReal) ... skipped 'Requiere fuentes importadas e indexadas en PostgreSQL'
+test_cita_inventada_descartada_aunque_codigo_exista (test_documento_iso.TestDocumentoISO) ... ok
+test_documento_ausente_o_ilegible_no_inventa_contexto (test_documento_iso.TestDocumentoISO) ... ok
+test_endpoint_fuente_es_texto_y_codigo_desconocido_404 (test_documento_iso.TestDocumentoISO) ... ok
+test_ocr_secciones_y_trazabilidad (test_documento_iso.TestDocumentoISO) ... ok
+test_recupera_escenario_universidad_y_envia_texto_real (test_documento_iso.TestDocumentoISO) ... ok
+test_sin_coincidencias_y_filtrado_por_rol (test_documento_iso.TestDocumentoISO) ... ok
+test_conflicto_de_edicion_devuelve_409 (test_experimento.TestAPIExperimental) ... ok
+test_evaluacion_valida_devuelve_id_guardado (test_experimento.TestAPIExperimental) ... ok
+test_fallo_de_persistencia_no_finge_guardado (test_experimento.TestAPIExperimental) ... ok
+test_id_invalido_y_formato_no_permitido (test_experimento.TestAPIExperimental) ... ok
+test_scripts_y_elementos_estan_sincronizados (test_experimento.TestAPIExperimental) ... ok
+test_api_descarga_original_y_tabla (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_csv_conserva_campos_y_neutraliza_formulas (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_edicion_con_version_antigua_no_sobrescribe (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_edicion_persiste_y_original_permanece_identico (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_guardado_separa_original_plan_y_actividades (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_permisos_no_modifican_corpus_ni_base_aprobada (test_experimento.TestPersistenciaReal) ... skipped 'Requiere la base experimental local'
+test_aprobar_exige_responsable (test_experimento.TestValidacion) ... ok
+test_conexion_a_base_aprobada_se_rechaza_antes_de_consultar (test_experimento.TestValidacion) ... ok
+test_conexion_administrativa_no_disponible_en_la_app (test_experimento.TestValidacion) ... ok
+test_demo_es_ficticia_y_no_se_atribuye_a_ia (test_experimento.TestValidacion) ... ok
+test_entradas_no_validas (test_experimento.TestValidacion) ... ok
+test_fecha_final_antes_del_inicio (test_experimento.TestValidacion) ... ok
+test_guardar_reglas_locales_no_crea_evaluacion (test_experimento.TestValidacion) ... ok
+test_propuesta_sin_asignaciones_inventadas (test_experimento.TestValidacion) ... ok
+test_residual_debe_estar_completo_y_verificado (test_experimento.TestValidacion) ... ok
+test_verificacion_completa_admite_reevaluacion (test_experimento.TestValidacion) ... ok
+test_verificacion_con_actividades_pendientes_se_rechaza (test_experimento.TestValidacion) ... ok
+test_verificado_exige_evidencia_verificador_y_fecha (test_experimento.TestValidacion) ... ok
+test_omite_puertos_restringidos_al_buscar_puerto_libre (test_inicio.TestInicio) ... ok
+test_puerto_predeterminado_8180 (test_inicio.TestInicio) ... ok
+test_actualiza_plantilla_sin_reiniciar_servidor (test_interfaz.TestInterfaz) ... ok
+test_elementos_requeridos_por_javascript_existen (test_interfaz.TestInterfaz) ... ok
+test_html_no_se_guarda_y_versiona_archivos (test_interfaz.TestInterfaz) ... ok
+test_version_cambia_al_editar_archivo (test_interfaz.TestInterfaz) ... ok
+test_api_remota_conserva_entrada_salida_identidad_y_persistencia (test_mantenimiento.TestContratoMantenimiento) ... ok
+test_expediente_solo_contiene_diez_docx (test_mantenimiento.TestContratoMantenimiento) ... ok
+test_medicion_optativa_anidada_y_excepciones (test_mantenimiento.TestContratoMantenimiento) ... ok
+test_errores_sql_no_exponen_detalles (test_mantenimiento.TestSeguridadDocumental) ... ok
+test_host_origen_y_proxy_no_convierten_remoto_en_local (test_mantenimiento.TestSeguridadDocumental) ... ok
+test_local_y_token_remoto_conservan_enlaces_y_contenido (test_mantenimiento.TestSeguridadDocumental) ... ok
+test_proxy_puede_exigir_token_incluso_en_loopback (test_mantenimiento.TestSeguridadDocumental) ... ok
+test_remoto_rechazado_antes_de_consultar_fuentes (test_mantenimiento.TestSeguridadDocumental) ... ok
+test_anexo_tecnico_conserva_fecha_de_evaluacion (test_mejoras_v3.TestMejorasV3) ... ok
+test_citas_disponibles_no_parten_palabras (test_mejoras_v3.TestMejorasV3) ... ok
+test_embeddings_valida_puertos_locales_y_rechaza_externos (test_mejoras_v3.TestMejorasV3) ... ok
+test_endpoint_cambios_plan_y_limite_historial (test_mejoras_v3.TestMejorasV3) ... ok
+test_fragmentos_markdown_mantienen_numeracion_por_archivo (test_mejoras_v3.TestMejorasV3) ... ok
+test_fuente_iso_y_ley_devuelven_503_si_base_no_disponible (test_mejoras_v3.TestMejorasV3) ... ok
+test_normalizacion_evidencia_tolera_saltos_de_linea (test_mejoras_v3.TestMejorasV3) ... ok
+test_recuperacion_ley_ampliada_y_acotada (test_mejoras_v3.TestMejorasV3) ... ok
+test_chat_json_y_contexto (test_ollama_client.TestOllamaClient) ... ok
+test_configuracion_invalida_activa_error_controlado (test_ollama_client.TestOllamaClient) ... ok
+test_descarta_campos_matematicos_del_modelo (test_ollama_client.TestOllamaClient) ... ok
+test_errores_http_y_red (test_ollama_client.TestOllamaClient) ... ok
+test_json_cercado_y_texto_adicional (test_ollama_client.TestOllamaClient) ... ok
+test_json_invalido_y_tipos (test_ollama_client.TestOllamaClient) ... ok
+test_modelo_configurable (test_ollama_client.TestOllamaClient) ... ok
+test_presupuestos_invalidos_se_rechazan (test_ollama_client.TestOllamaClient) ... ok
+test_respuesta_http_invalida (test_ollama_client.TestOllamaClient) ... ok
+test_respuesta_truncada_informa_limite (test_ollama_client.TestOllamaClient) ... ok
+test_status_modelo_instalado_y_ausente (test_ollama_client.TestOllamaClient) ... ok
+test_status_sin_servicio (test_ollama_client.TestOllamaClient) ... ok
+test_cita_lleva_version_huella_y_localizador (test_pims_documental.TestCorpusPIMS) ... ok
+test_claves_estables_tras_agregar_otra_fuente (test_pims_documental.TestCorpusPIMS) ... ok
+test_diez_documentos_con_metadatos_reales (test_pims_documental.TestCorpusPIMS) ... ok
+test_ia_no_rebaja_prioridad_de_escenario_alto (test_pims_documental.TestCorpusPIMS) ... ok
+test_identificadores_y_criterios_se_recuperan (test_pims_documental.TestCorpusPIMS) ... ok
+test_metodologia_corregida_y_residual_diez_medio (test_pims_documental.TestCorpusPIMS) ... ok
+test_no_mezcla_filas_de_otro_tratamiento_explicito (test_pims_documental.TestCorpusPIMS) ... ok
+test_reporte_y_calculo_sin_ia_conservan_limites (test_pims_documental.TestCorpusPIMS) ... ok
+test_tablas_conservan_cabeceras_filas_y_localizadores (test_pims_documental.TestCorpusPIMS) ... ok
+test_diez_documentos_con_vectores_y_huella_cotejable (test_pims_documental.TestPIMSPostgresReal) ... skipped 'Requiere corpus PostgreSQL importado e indexado'
+test_migracion_idempotente_conserva_vectores_y_versiones (test_pims_documental.TestPIMSPostgresReal) ... skipped 'Requiere corpus PostgreSQL importado e indexado'
+test_busqueda_hibrida_usa_vectores_postgres (test_postgres.TestLecturaPostgres) ... ok
+test_busqueda_no_llama_embeddings (test_postgres.TestLecturaPostgres) ... ok
+test_caida_base_no_recurre_a_documentos (test_postgres.TestLecturaPostgres) ... ok
+test_fallo_embedding_conserva_busqueda_lexica (test_postgres.TestLecturaPostgres) ... ok
+test_normas_usan_base_sin_leer_archivos (test_postgres.TestLecturaPostgres) ... ok
+test_columnas_nulas_no_borran_procedencia_historica (test_postgres_lectura.TestLecturaEsquemas) ... skipped 'Requiere PostgreSQL local'
+test_columnas_prevalecen_sobre_json_historico (test_postgres_lectura.TestLecturaEsquemas) ... skipped 'Requiere PostgreSQL local'
+test_corpus_real_y_vectores_comparten_texto_y_procedencia (test_postgres_lectura.TestLecturaEsquemas) ... skipped 'Requiere PostgreSQL local'
+test_esquema_historico_conserva_texto_y_pagina_nula (test_postgres_lectura.TestLecturaEsquemas) ... skipped 'Requiere PostgreSQL local'
+test_base_ausente_no_inventa_contexto_ni_consulta_modelo (test_rag_calidad.TestRAGCalidad) ... ok
+test_filtra_colas_y_diversifica_fuentes (test_rag_calidad.TestRAGCalidad) ... ok
+test_omite_portadas_y_conserva_articulos (test_rag_calidad.TestRAGCalidad) ... ok
+test_prefijos_diferencian_documento_y_consulta (test_rag_calidad.TestRAGCalidad) ... ok
+test_segmentos_no_cortan_palabras_ni_crean_colas (test_rag_calidad.TestRAGCalidad) ... ok
+test_cita_articulo_y_hecho_inventados_no_llegan_al_reporte (test_reporte_ley.TestReporteLey) ... ok
+test_dos_respuestas_invalidas_terminan_con_error_claro (test_reporte_ley.TestReporteLey) ... ok
+test_fuente_ley_y_modelo_invalido (test_reporte_ley.TestReporteLey) ... ok
+test_ia_obligatoria_devuelve_error_y_no_disfraza_reglas (test_reporte_ley.TestReporteLey) ... ok
+test_informe_breve_con_hechos_inventados_no_se_publica (test_reporte_ley.TestReporteLey) ... ok
+test_informe_breve_no_sustituye_el_reporte_completo (test_reporte_ley.TestReporteLey) ... ok
+test_ley_real_citas_trazabilidad_y_excepciones (test_reporte_ley.TestReporteLey) ... ok
+test_reporte_ia_con_ley_verificada_y_modelo_por_solicitud (test_reporte_ley.TestReporteLey) ... ok
+test_un_reintento_recupera_json_y_no_repite_timeouts (test_reporte_ley.TestReporteLey) ... ok
+test_alertas_llegan_al_resultado_y_al_inicio_del_reporte (test_revision_contenido.TestRevisionContenido) ... ok
+test_carencia_inferida_de_informacion_desconocida_se_advierte (test_revision_contenido.TestRevisionContenido) ... ok
+test_carencia_no_declarada_en_el_hecho_activa_revision (test_revision_contenido.TestRevisionContenido) ... ok
+test_indicador_ajeno_y_aplicacion_generica_se_advierten (test_revision_contenido.TestRevisionContenido) ... ok
+test_no_consta_no_acredita_ausencia_de_revision (test_revision_contenido.TestRevisionContenido) ... ok
+test_entradas_invalidas_no_consultan_modelo (test_skill.TestEvaluacionRiesgo) ... ok
+test_fallback_estructurado (test_skill.TestEvaluacionRiesgo) ... ok
+test_llm_no_modifica_calculo (test_skill.TestEvaluacionRiesgo) ... ok
+test_matriz_completa (test_skill.TestEvaluacionRiesgo) ... ok
+test_riesgo_alto (test_skill.TestEvaluacionRiesgo) ... ok
+test_riesgo_bajo (test_skill.TestEvaluacionRiesgo) ... ok
+test_mantenimiento_exige_configuracion_explicita (test_v3_mantenimiento.TestMantenimientoV3) ... ok
+test_mantenimiento_rechaza_base_ajena (test_v3_mantenimiento.TestMantenimientoV3) ... ok
+test_ui_no_ofrece_otra_version (test_v3_mantenimiento.TestMantenimientoV3) ... ok
+
+----------------------------------------------------------------------
+Ran 153 tests in 0.439s
+
+OK (skipped=13)

@@ -13,6 +13,7 @@ def main():
     raiz = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(raiz))
     os.chdir(raiz)
+    os.environ['PIMS_ENTORNO'] = 'local'
     for opcion in ('LECTURA', 'DOCUMENTAL', 'CONSOLIDACION', 'EXPERIMENTO'):
         os.environ['PIMS_TEST_'+opcion] = '0'
     with patch('psycopg.connect', side_effect=psycopg.OperationalError('SQL real deshabilitado en unitarias')), \

@@ -1,0 +1,14 @@
+# Opcional: acceso a la UI nativa con Basic separado de la identidad de servicio.
+# No publica puertos ni configura el proxy central.
+services:
+  agente-riesgos:
+    environment:
+      PIMS_UI_ORIGIN: ${RIESGOS_UI_ORIGIN:?Origen HTTPS autorizado de la UI requerido}
+      PIMS_UI_USER_FILE: /run/secrets/risks_ui_user
+      PIMS_UI_PASSWORD_FILE: /run/secrets/risks_ui_password
+    secrets: [risks_ui_user, risks_ui_password]
+secrets:
+  risks_ui_user:
+    file: ${RIESGOS_UI_USER_SECRET_FILE:?Archivo de usuario UI requerido}
+  risks_ui_password:
+    file: ${RIESGOS_UI_PASSWORD_SECRET_FILE:?Archivo de contraseña UI requerido}

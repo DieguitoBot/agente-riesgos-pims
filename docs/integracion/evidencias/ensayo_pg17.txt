@@ -1,0 +1,10 @@
+Semilla sintética: siete entidades, originales, versión, vector, evaluación y bitácora.
+Exportador CLI con snapshot compartido y cliente PG17 real: aprobado.
+Conversión PG17 íntegra; conflicto rechazado; hashes y secuencias coinciden.
+Restauración pims: lectura RAG/vector, permisos, RLS, UUID, escritura, edición y 4 reportes verificados.
+Inicialización idempotente (v1+v2+v3) ejecutada dos veces; deriva estructural rechazada y revertida.
+PG17 asíncrono aprobado (REV-01..06): migraciones v2+v3 (10 tablas RLS), exclusión multi-proceso, pérdida real de candado PG (pg_terminate_backend), autorización histórica 403/200, saturación real de PIMS_ASYNC_MAX_IDEMPOTENCIA (429/202/409), expiración de cola, timeout efectivo, conciliación post-persistencia y 4 reportes.
+Gunicorn + Worker HTTP: 200/202/400/401, readiness asincrono_disponible=True y trabajo procesado por worker independiente.
+Gunicorn + Worker HTTP: 200/202/400/401, readiness asincrono_disponible=True y trabajo procesado por worker independiente.
+Reinicio de servicio web y worker: datos, trabajos y reportes conservados en PostgreSQL.
+{"postgres": "17.12", "resultado": "aprobado", "origen": "sintetico", "red": "efimera interna", "puertos_publicados": false}

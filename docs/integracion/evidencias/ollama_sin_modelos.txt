@@ -1,0 +1,1 @@
+Ollama real: UID 10819, red interna, sin puertos; tags/estado/404 embeddings sin descargar modelos: aprobado.

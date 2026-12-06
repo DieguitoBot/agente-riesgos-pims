@@ -9,10 +9,13 @@ from time import perf_counter
 
 from app import app
 from mantenimiento.metricas import capturar
+from db.entorno import modo, secreto
 
 
 def main():
     cliente = app.test_client()
+    if modo() == 'vps':
+        cliente.environ_base['HTTP_AUTHORIZATION'] = 'Bearer ' + secreto('PIMS_SERVICE_TOKEN')
     entrada = dict(
         descripcion=('Caso ficticio TRA-001 / ACT-001 / RIE-001: el sistema de matrícula '
                      'permite acceso a expedientes académicos por permisos excesivos de '

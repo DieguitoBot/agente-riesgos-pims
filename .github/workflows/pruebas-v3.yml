@@ -30,3 +30,20 @@ jobs:
         run: python -m compileall -q -x '(^|/)(\.venv|datos)/' .
       - name: Pruebas sin PostgreSQL ni Ollama reales
         run: python tests/run_unitarias.py
+
+  contenedor-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencias del cliente de ensayo
+        run: python -m pip install -r agente_riesgos_pims_v3/requirements-vps.lock
+      - name: Construir imagen sin corpus, credenciales ni modelos
+        run: docker build -t pims-riesgos:ensayo .
+      - name: Traslado PostgreSQL 17 y HTTP en red efímera
+        env:
+          PIMS_TEST_PYTHON: python
+        run: python deploy/riesgos/ensayar.py

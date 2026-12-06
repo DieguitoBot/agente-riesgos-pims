@@ -1,0 +1,27 @@
+# Operación manual separada: el secreto nunca se concede al proceso web.
+name: pims-riesgos-mantenimiento
+services:
+  mantenimiento-riesgos:
+    image: ${RIESGOS_IMAGE:?Imagen de candidato revisada requerida}
+    profiles: [mantenimiento]
+    user: '10818:10818'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ['/tmp:rw,noexec,nosuid,size=64m']
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 64
+    environment:
+      PIMS_ENTORNO: vps
+      PIMS_DATABASE_ADMIN_URL_FILE: /run/secrets/risks_maintenance_database
+    secrets: [risks_maintenance_database]
+    networks: [backend]
+    entrypoint: [python, -m, db.vps]
+networks:
+  backend:
+    external: true
+    name: pims_backend
+secrets:
+  risks_maintenance_database:
+    file: ${RIESGOS_MAINTENANCE_SECRET_FILE:?Archivo privado de identidad de mantenimiento requerido}

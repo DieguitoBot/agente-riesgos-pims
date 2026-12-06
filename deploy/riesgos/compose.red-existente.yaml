@@ -1,0 +1,7 @@
+# Override opcional cuando la red pims-riesgos_inferencia ya existe fuera de Compose
+# (p. ej. transición desde ollama-riesgos-ensayo sin recrear la red).
+# Usa !override para eliminar internal: true incompatible con redes external: true.
+networks:
+  inferencia: !override
+    external: true
+    name: pims-riesgos_inferencia

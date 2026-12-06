@@ -15,6 +15,8 @@ PRIVADO = BASE / 'datos' / 'pgadmin'
 
 
 def main():
+    from db.entorno import exigir_local
+    exigir_local()
     os.umask(0o077)
     ejecutable = PRIVADO / 'venv' / 'bin' / 'pgadmin4'
     cli = ejecutable.with_name('pgadmin4-cli')

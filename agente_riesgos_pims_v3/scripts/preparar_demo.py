@@ -32,6 +32,8 @@ def iniciar_cluster():
 
 
 def main():
+    from db.entorno import exigir_local
+    exigir_local()
     os.umask(0o077)
     if (BASE/'.env').exists():
         print('Ya hay una configuración; no se reemplaza. Usa bash iniciar.sh.')
