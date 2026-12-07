@@ -63,16 +63,20 @@ def recuperar_contexto_legal(descripcion):
         articulos, huella = leer_articulos()
     except (OSError, UnicodeError):
         return dict(estado='no_disponible', fragmentos=[], sha256=None, mensaje=AVISO)
+    from config import limites_contexto
+    limites = limites_contexto()
+    max_ley = limites['max_ley']
+    max_chars = limites['max_chars_ley']
     texto = normalizar(descripcion)
     candidatos = [(sum(bool(re.search(r'\b' + re.escape(p), texto)) for p in palabras), numero)
                   for numero, palabras in TEMAS.items() if numero in articulos]
     candidatos.sort(key=lambda par: (-par[0], int(par[1])))
-    elegidos = [numero for puntos, numero in candidatos if puntos][:8]
+    elegidos = [numero for puntos, numero in candidatos if puntos][:max_ley]
     # El artículo 14 da contexto a las excepciones al consentimiento, sin proponer una brecha adicional.
     if '5' in elegidos and '14' in articulos and '14' not in elegidos:
         elegidos.append('14')
-    fragmentos = [dict(articulos[n], texto=articulos[n]['texto'][:1800],
-                      truncado=len(articulos[n]['texto']) > 1800) for n in elegidos]
+    fragmentos = [dict(articulos[n], texto=articulos[n]['texto'][:max_chars],
+                      truncado=len(articulos[n]['texto']) > max_chars) for n in elegidos]
     return dict(estado='recuperado' if fragmentos else 'sin_coincidencias',
                 fragmentos=fragmentos, sha256=huella, mensaje=AVISO)
 

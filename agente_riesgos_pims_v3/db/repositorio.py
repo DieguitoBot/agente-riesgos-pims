@@ -123,3 +123,16 @@ def leer_vectores(modelo):
             FROM pims_riesgos.fragmentos f JOIN pims_riesgos.documentos d ON d.id=f.documento_id WHERE f.tipo='rag'
             AND f.modelo_embedding=%s AND f.embedding IS NOT NULL ORDER BY f.id"""),
             (modelo,)).fetchall()
+
+
+@medir('postgresql.leer_fragmentos_con_vectores')
+def leer_fragmentos_con_vectores(modelo):
+    """Lee fragmentos RAG y sus vectores en un único recorrido SQL (evita doble escaneo)."""
+    with conectar() as con:
+        filas = con.execute(sql_entorno(f"""SELECT {DATOS_CON_FUENTE_SQL},
+            CASE WHEN f.modelo_embedding=%s THEN f.embedding ELSE NULL END
+            FROM pims_riesgos.fragmentos f JOIN pims_riesgos.documentos d ON d.id=f.documento_id
+            WHERE f.tipo='rag' ORDER BY f.id"""), (modelo,)).fetchall()
+    fragmentos = [fila[0] for fila in filas]
+    vectores = [(fila[0], fila[1]) for fila in filas if fila[1] is not None]
+    return fragmentos, vectores

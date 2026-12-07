@@ -13,7 +13,15 @@ from config import (
     timeout_efectivo,
 )
 from knowledge.normalizacion import colapsar_espacios, evidencia_en_descripcion
-from prompts.riesgo_prompt import ESQUEMA_ANALISIS, construir_esquema, construir_mensajes
+from prompts.riesgo_prompt import (
+    ESQUEMA_ANALISIS,
+    construir_esquema,
+    construir_esquema_compacto,
+    construir_mensajes,
+    construir_mensajes_compactos,
+    construir_paquete_compacto,
+    hidratar_analisis_compacto,
+)
 
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
@@ -121,21 +129,35 @@ def validar_analisis(datos):
     return resultado
 
 
-def recuperar_analisis(texto):
-    """Recupera JSON puro, cercado o rodeado de texto; nunca ejecuta contenido."""
+def _extraer_json_objeto(texto):
     if not isinstance(texto, str):
         raise OllamaFormatoError("Ollama no devolvió contenido de texto.")
     try:
-        datos = json.loads(texto)
+        return json.loads(texto)
     except ValueError:
         inicio = texto.find("{")
         if inicio < 0:
             raise OllamaFormatoError("Ollama no devolvió un JSON recuperable.")
         try:
             datos, _ = json.JSONDecoder().raw_decode(texto[inicio:])
+            return datos
         except ValueError as exc:
             raise OllamaFormatoError("Ollama devolvió JSON inválido. Se requiere repetir el análisis.") from exc
-    return validar_analisis(datos)
+
+
+def recuperar_analisis(texto):
+    """Recupera JSON puro, cercado o rodeado de texto; nunca ejecuta contenido."""
+    return validar_analisis(_extraer_json_objeto(texto))
+
+
+def recuperar_analisis_compacto(texto, paquete):
+    """Recupera JSON compacto, hidrata determinísticamente hechos/citas/resúmenes y valida contrato completo."""
+    datos_brutos = _extraer_json_objeto(texto)
+    try:
+        hidratado = hidratar_analisis_compacto(datos_brutos, paquete)
+    except ValueError as exc:
+        raise OllamaFormatoError(f"Respuesta compacta inválida: {exc}") from exc
+    return validar_analisis(hidratado)
 
 
 @medir('validacion.vinculos')
@@ -171,14 +193,19 @@ def validar_vinculos_documentales(analisis, contexto):
 @medir('ollama.total')
 def analizar_con_ollama(contexto):
     config = _configuracion(contexto.get('modelo_solicitado'))
-    mensajes = construir_mensajes(contexto)
+    usar_compacto = config.get('perfil_inferencia') == 'compacto'
+    paquete = construir_paquete_compacto(contexto) if usar_compacto else None
+    esquema_base = construir_esquema_compacto(paquete) if usar_compacto else construir_esquema(contexto)
+    mensajes_base = construir_mensajes_compactos(contexto, paquete) if usar_compacto else construir_mensajes(contexto)
+    mensajes = list(mensajes_base)
     # Repetir solo errores de formato; un timeout no provoca otra espera completa.
     for intento in range(2):
         timeout_efectivo(config['timeout'], inferencia_iniciada=(intento > 0))
-        logger.info('Generando análisis con %s (intento %s/2).', config['modelo'], intento + 1)
+        logger.info('Generando análisis con %s (perfil=%s, intento %s/2).',
+                    config['modelo'], config.get('perfil_inferencia', 'estandar'), intento + 1)
         solicitud = {
             "model": config["modelo"], "messages": mensajes,
-            "stream": False, "format": construir_esquema(contexto),
+            "stream": False, "format": esquema_base,
             "options": {"temperature": 0, "num_predict": config["num_predict"], "num_ctx": config["num_ctx"]},
             "keep_alive": config["keep_alive"],
         }
@@ -201,7 +228,11 @@ def analizar_con_ollama(contexto):
             mensaje = respuesta.get("message")
             if not isinstance(mensaje, dict):
                 raise OllamaFormatoError("Ollama devolvió una respuesta sin mensaje válido.")
-            analisis = recuperar_analisis(mensaje.get("content"))
+            analisis = (
+                recuperar_analisis_compacto(mensaje.get("content"), paquete)
+                if usar_compacto
+                else recuperar_analisis(mensaje.get("content"))
+            )
             descripcion = contexto.get("descripcion", "")
             minimo_ev = max(1, min(8, len(colapsar_espacios(descripcion))))
             for riesgo in analisis['riesgos_identificados']:
@@ -216,7 +247,7 @@ def analizar_con_ollama(contexto):
             if intento:
                 raise OllamaFormatoError(f"No se obtuvo un análisis válido tras dos intentos: {exc}") from exc
             # Reparar el contrato conservando las fuentes; nunca reintentar transporte ni timeout.
-            mensajes = construir_mensajes(contexto) + [{
+            mensajes = list(mensajes_base) + [{
                 'role': 'user',
                 'content': "Repite el análisis detallado. El intento anterior falló: " + str(exc)
                     + " Usa evidencia literal del escenario, todos los campos del contrato y listas vacías"

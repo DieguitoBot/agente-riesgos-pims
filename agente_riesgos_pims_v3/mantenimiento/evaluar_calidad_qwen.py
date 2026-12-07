@@ -96,7 +96,7 @@ def _metadatos_ollama():
     return salida
 
 
-def _evaluar_con_telemetria(caso, think_modo):
+def _evaluar_con_telemetria(caso, think_modo, perfil='compacto'):
     original_solicitar = ollama_client._solicitar
     llamadas = []
 
@@ -104,21 +104,37 @@ def _evaluar_con_telemetria(caso, think_modo):
         t0 = time.perf_counter()
         resp = original_solicitar(metodo, ruta, config, **kwargs)
         if metodo == 'POST' and ruta == '/api/chat' and isinstance(resp, dict):
+            payload = kwargs.get('json') or {}
+            eval_count = resp.get('eval_count') or 0
+            eval_dur_s = (resp.get('eval_duration') or 0) / 1e9
+            prompt_dur_s = (resp.get('prompt_eval_duration') or 0) / 1e9
+            prompt_chars = sum(len(m.get('content', '')) for m in payload.get('messages', []) if isinstance(m, dict))
+            schema_chars = len(json.dumps(payload.get('format', {}), ensure_ascii=False))
+            output_chars = len(((resp.get('message') or {}).get('content') or ''))
             llamadas.append({
                 'segundos': round(time.perf_counter() - t0, 3),
                 'done': resp.get('done'),
                 'done_reason': resp.get('done_reason'),
                 'eval_count': resp.get('eval_count'),
                 'prompt_eval_count': resp.get('prompt_eval_count'),
+                'prompt_chars': prompt_chars,
+                'schema_chars': schema_chars,
+                'output_chars': output_chars,
                 'load_duration_ms': round((resp.get('load_duration') or 0) / 1e6, 2),
-                'eval_duration_s': round((resp.get('eval_duration') or 0) / 1e9, 3),
-                'think_enviado': kwargs.get('json', {}).get('think'),
-                'num_ctx_enviado': kwargs.get('json', {}).get('options', {}).get('num_ctx'),
+                'prompt_eval_duration_s': round(prompt_dur_s, 3),
+                'eval_duration_s': round(eval_dur_s, 3),
+                'eval_tokens_por_segundo': round(eval_count / eval_dur_s, 2) if eval_dur_s > 0 else None,
+                'think_enviado': payload.get('think'),
+                'num_ctx_enviado': (payload.get('options') or {}).get('num_ctx'),
+                'num_predict_enviado': (payload.get('options') or {}).get('num_predict'),
+                'perfil_inferencia': perfil,
             })
         return resp
 
-    anterior = os.environ.get('OLLAMA_THINK')
+    anterior_think = os.environ.get('OLLAMA_THINK')
+    anterior_perfil = os.environ.get('PIMS_PERFIL_INFERENCIA')
     os.environ['OLLAMA_THINK'] = think_modo
+    os.environ['PIMS_PERFIL_INFERENCIA'] = perfil
     ollama_client._solicitar = _envuelto
     inicio = time.perf_counter()
     try:
@@ -131,10 +147,14 @@ def _evaluar_con_telemetria(caso, think_modo):
         )
     finally:
         ollama_client._solicitar = original_solicitar
-        if anterior is None:
+        if anterior_think is None:
             os.environ.pop('OLLAMA_THINK', None)
         else:
-            os.environ['OLLAMA_THINK'] = anterior
+            os.environ['OLLAMA_THINK'] = anterior_think
+        if anterior_perfil is None:
+            os.environ.pop('PIMS_PERFIL_INFERENCIA', None)
+        else:
+            os.environ['PIMS_PERFIL_INFERENCIA'] = anterior_perfil
 
     duracion = round(time.perf_counter() - inicio, 3)
     rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -158,6 +178,7 @@ def _evaluar_con_telemetria(caso, think_modo):
     doc_html = preparar_reporte(res)
     return {
         'caso_id': caso['id'],
+        'perfil_inferencia': perfil,
         'think': think_modo,
         'duracion_total_s': duracion,
         'llm_disponible': bool(res.get('llm_disponible')),
@@ -185,20 +206,27 @@ def _evaluar_con_telemetria(caso, think_modo):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--modos', default='false,true', help='Lista separada por comas de OLLAMA_THINK (p. ej. false,true)')
+    parser.add_argument('--modos', default='false', help='Lista separada por comas de OLLAMA_THINK (p. ej. false o false,true)')
+    parser.add_argument('--perfiles', default='compacto', help='Lista separada por comas de PIMS_PERFIL_INFERENCIA (p. ej. compacto,estandar)')
+    parser.add_argument('--casos', default='', help='IDs de casos separados por coma (vacío = todos)')
     parser.add_argument('--salida', required=True, help='Ruta de archivo JSON donde guardar el resumen comparativo')
     args = parser.parse_args()
-    os.environ.setdefault('OLLAMA_NUM_CTX', '32768')
+    os.environ.setdefault('OLLAMA_NUM_CTX', '12288')
+    os.environ.setdefault('OLLAMA_NUM_PREDICT', '2560')
     modos = [m.strip().lower() for m in args.modos.split(',') if m.strip()]
+    perfiles = [p.strip().lower() for p in args.perfiles.split(',') if p.strip()]
+    filtro_casos = {c.strip() for c in args.casos.split(',') if c.strip()}
+    casos = [c for c in CASOS_REPRESENTATIVOS if not filtro_casos or c['id'] in filtro_casos]
     informe = {
         'origen': 'validacion_real_ollama',
         'nota': 'No imprime normativa privada ni secretos. Registrar docker stats --no-stream en paralelo para CPU/RAM del contenedor Ollama.',
         'entorno_ollama': _metadatos_ollama(),
         'resultados': [],
     }
-    for modo_think in modos:
-        for caso in CASOS_REPRESENTATIVOS:
-            informe['resultados'].append(_evaluar_con_telemetria(caso, modo_think))
+    for perfil in perfiles:
+        for modo_think in modos:
+            for caso in casos:
+                informe['resultados'].append(_evaluar_con_telemetria(caso, modo_think, perfil=perfil))
     Path(args.salida).write_text(json.dumps(informe, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps({'archivo': args.salida, 'muestras': len(informe['resultados']), 'modelo': informe['entorno_ollama']}, ensure_ascii=False))
     return 0

@@ -127,4 +127,42 @@ def obtener_configuracion(modelo_solicitado=None):
         raise ValueError('OLLAMA_THINK debe ser auto, true o false.')
     return {"url": url, "modelo": modelo, "timeout": timeout,
             "num_ctx": limites["OLLAMA_NUM_CTX"], "num_predict": limites["OLLAMA_NUM_PREDICT"],
-            "num_thread": hilos or None, "keep_alive": permanencia, "think": think}
+            "num_thread": hilos or None, "keep_alive": permanencia, "think": think,
+            "perfil_inferencia": perfil_inferencia()}
+
+
+def perfil_inferencia():
+    """Devuelve 'estandar' o 'compacto' (validado). En VPS sin variable usa 'estandar' salvo configuración explícita."""
+    valor = os.getenv('PIMS_PERFIL_INFERENCIA', 'estandar').strip().lower()
+    if valor in ('', 'estandar', 'standard'):
+        return 'estandar'
+    if valor in ('compacto', 'compact'):
+        return 'compacto'
+    raise ValueError("PIMS_PERFIL_INFERENCIA debe ser 'estandar' o 'compacto'.")
+
+
+def _entero_env(nombre, defecto, minimo, maximo):
+    bruto = os.getenv(nombre)
+    if bruto is None or not bruto.strip():
+        return defecto
+    try:
+        valor = int(bruto)
+    except ValueError as exc:
+        raise ValueError(f"{nombre} debe ser un entero.") from exc
+    if not minimo <= valor <= maximo:
+        raise ValueError(f"{nombre} debe estar entre {minimo} y {maximo}.")
+    return valor
+
+
+def limites_contexto():
+    """Presupuesto configurable de fragmentos y caracteres por fuente documental."""
+    compacto = perfil_inferencia() == 'compacto'
+    return {
+        'max_iso': _entero_env('PIMS_MAX_FRAGMENTOS_ISO', 5 if compacto else 8, 1, 16),
+        'max_chars_iso': _entero_env('PIMS_MAX_CHARS_ISO', 900 if compacto else 1800, 300, 4000),
+        'max_ley': _entero_env('PIMS_MAX_FRAGMENTOS_LEY', 5 if compacto else 8, 1, 16),
+        'max_chars_ley': _entero_env('PIMS_MAX_CHARS_LEY', 900 if compacto else 1800, 300, 4000),
+        'max_rag': _entero_env('PIMS_MAX_FRAGMENTOS_RAG', 6 if compacto else 12, 1, 20),
+        'max_chars_rag': _entero_env('PIMS_MAX_CHARS_RAG', 900 if compacto else 0, 0, 4000),
+        'max_citas_por_fuente': _entero_env('PIMS_MAX_CITAS_POR_FUENTE', 5 if compacto else 20, 1, 40),
+    }
