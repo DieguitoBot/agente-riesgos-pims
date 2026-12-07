@@ -9,6 +9,8 @@ from db.traslado import (
     CLAVES_PRIMARIAS,
     comparar_inventarios_por_fila,
     hash_fila_canonica,
+    inventariar,
+    normalizar_valor_canonico,
     serializar_fila_canonica,
 )
 from llm.ollama_client import OllamaFormatoError, analizar_con_ollama
@@ -319,6 +321,80 @@ class TestIntegridadHistoricaDeterminista(unittest.TestCase):
         self.assertFalse(roto["integro_por_fila"])
         self.assertEqual(roto["tablas"]["tratamientos"]["filas_con_asociacion_distinta"], ["1", "2"])
         self.assertEqual(roto["tablas"]["tratamientos"]["coincidencias_exactas_pk"], 0)
+
+    def test_normalizacion_canonica_fechas_iso_fracciones_cortas_python310(self):
+        """Regresión Python 3.10: fracciones de segundos con 1-5 dígitos deben normalizarse igual que en 3.12."""
+        casos = [
+            ("2026-11-23T15:08:30.76914+00:00", "2026-11-23T15:08:30.769140+00:00"),
+            ("2026-11-23 10:44:14.43362-05:00", "2026-11-23T15:44:14.433620+00:00"),
+            ("2026-11-23T15:08:30.5Z", "2026-11-23T15:08:30.500000+00:00"),
+            ("2026-11-23T15:08:30.12+00", "2026-11-23T15:08:30.120000+00:00"),
+            ("2026-11-23T15:08:30.1234+0000", "2026-11-23T15:08:30.123400+00:00"),
+            ("2026-11-23T15:08:30+00:00", "2026-11-23T15:08:30.000000+00:00"),
+        ]
+        for entrada, esperado in casos:
+            self.assertEqual(normalizar_valor_canonico(entrada), esperado)
+            self.assertEqual(
+                hash_fila_canonica({"id": 1, "archivado": entrada}),
+                hash_fila_canonica({"id": 1, "archivado": esperado}),
+            )
+
+    def test_inventariar_metadatos_pg17_consulta_pg_database_sin_abortar_transaccion(self):
+        """Regresión PG17: no ejecutar SHOW lc_collate/lc_ctype (inexistentes en PG17) y usar pg_database."""
+        import psycopg
+
+        class _CursorFalso:
+            def __init__(self, filas):
+                self._filas = list(filas)
+
+            def __iter__(self):
+                return iter(self._filas)
+
+            def fetchone(self):
+                return self._filas[0] if self._filas else None
+
+            def fetchall(self):
+                return list(self._filas)
+
+        class _ConexionPG17Simulada:
+            def __init__(self):
+                self.abortada = False
+                self.consultas = []
+
+            def execute(self, query, params=None):
+                if self.abortada:
+                    raise psycopg.errors.InFailedSqlTransaction("current transaction is aborted")
+                texto = query.as_string(None) if hasattr(query, "as_string") else str(query)
+                self.consultas.append(texto)
+                if "SHOW" in texto and ("lc_collate" in texto or "lc_ctype" in texto):
+                    self.abortada = True
+                    raise psycopg.errors.UndefinedObject("unrecognized configuration parameter")
+                if texto.startswith("SET LOCAL"):
+                    return _CursorFalso([])
+                if "SHOW" in texto:
+                    valores = {
+                        "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+                        "TimeZone": "UTC",
+                        "bytea_output": "hex",
+                        "extra_float_digits": "1",
+                    }
+                    for k, v in valores.items():
+                        if k in texto:
+                            return _CursorFalso([(v,)])
+                if "pg_catalog.pg_database" in texto:
+                    return _CursorFalso([("en_US.utf8", "en_US.utf8")])
+                if "SELECT count(*)" in texto:
+                    return _CursorFalso([(0,)])
+                return _CursorFalso([])
+
+        con = _ConexionPG17Simulada()
+        inv = inventariar(con, unificado=True, incluir_filas=True, incluir_metadatos_pg=True)
+        self.assertFalse(con.abortada)
+        self.assertEqual(inv["metadatos_pg"]["server_version"], "17.12 (Debian 17.12-1.pgdg13+1)")
+        self.assertEqual(inv["metadatos_pg"]["lc_collate"], "en_US.utf8")
+        self.assertEqual(inv["metadatos_pg"]["lc_ctype"], "en_US.utf8")
+        self.assertTrue(any("pg_catalog.pg_database" in q for q in con.consultas))
+        self.assertFalse(any("SHOW" in q and ("lc_collate" in q or "lc_ctype" in q) for q in con.consultas))
 
 
 if __name__ == "__main__":

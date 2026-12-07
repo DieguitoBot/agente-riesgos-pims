@@ -58,6 +58,13 @@ def normalizar_valor_canonico(valor):
         iso = valor[:-1] + '+00:00' if valor.endswith('Z') else valor
         if re.search(r'[+-]\d{2}$', iso):
             iso = iso + ':00'
+        else:
+            iso = re.sub(r'([+-]\d{2})(\d{2})$', r'\1:\2', iso)
+        iso = re.sub(
+            r'\.(\d{1,5})(?=[+-]\d{2}:\d{2}$)',
+            lambda m: '.' + m.group(1).ljust(6, '0'),
+            iso,
+        )
         try:
             dt = datetime.fromisoformat(iso)
             if dt.tzinfo is not None:
@@ -120,11 +127,13 @@ def inventariar(con, unificado=False, *, incluir_filas=False, incluir_metadatos_
     }
     if incluir_metadatos_pg:
         meta_pg = {}
-        for param in ('server_version', 'lc_collate', 'lc_ctype', 'TimeZone', 'bytea_output', 'extra_float_digits'):
-            try:
-                meta_pg[param] = con.execute(sql.SQL('SHOW {}').format(sql.Identifier(param))).fetchone()[0]
-            except psycopg.Error:
-                meta_pg[param] = None
+        for param in ('server_version', 'TimeZone', 'bytea_output', 'extra_float_digits'):
+            meta_pg[param] = con.execute(sql.SQL('SHOW {}').format(sql.Identifier(param))).fetchone()[0]
+        fila_locale = con.execute(
+            'SELECT datcollate, datctype FROM pg_catalog.pg_database WHERE datname = current_database()'
+        ).fetchone()
+        meta_pg['lc_collate'] = fila_locale[0] if fila_locale else None
+        meta_pg['lc_ctype'] = fila_locale[1] if fila_locale else None
         resultado['metadatos_pg'] = meta_pg
     if incluir_filas:
         resultado['filas_por_pk'] = {}
