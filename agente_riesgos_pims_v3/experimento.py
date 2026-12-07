@@ -90,7 +90,9 @@ def listar_evaluaciones(limite=100):
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
             filas = cur.execute(sql_entorno('''SELECT e.id,e.creado,e.titulo,e.procedencia,
-                e.duracion_segundos,count(t.id) AS riesgos
+                e.duracion_segundos,count(t.id) AS riesgos,
+                NULLIF(e.resultado->>'puntaje', '')::int AS puntaje,
+                e.resultado->>'nivel' AS nivel
                 FROM gestitel_experimental.evaluaciones e
                 LEFT JOIN gestitel_experimental.tratamientos t ON t.evaluacion_id=e.id
                 GROUP BY e.id ORDER BY e.creado DESC LIMIT %s'''), (limite,)).fetchall()

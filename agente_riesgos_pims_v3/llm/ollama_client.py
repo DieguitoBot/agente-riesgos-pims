@@ -255,8 +255,23 @@ def analizar_con_ollama(contexto):
             }]
 
 
+def _modelos_cargados_ollama(config):
+    """Consulta modelos actualmente cargados en RAM (/api/ps) sin afectar el estado si falla."""
+    try:
+        datos = _solicitar("GET", "/api/ps", config)
+    except OllamaError:
+        return []
+    if not isinstance(datos, dict) or not isinstance(datos.get("models"), list):
+        return []
+    return sorted({
+        x.get("name") or x.get("model")
+        for x in datos["models"]
+        if isinstance(x, dict) and isinstance(x.get("name") or x.get("model"), str)
+    })
+
+
 def consultar_estado():
-    """Comprueba servicio y modelo instalado; no genera texto ni carga el modelo."""
+    """Comprueba servicio, modelos instalados y modelos cargados en RAM; no carga modelos."""
     modelo = obtener_modelo()
     try:
         config = _configuracion()
@@ -267,13 +282,38 @@ def consultar_estado():
         instalado = any(isinstance(x, dict) and nombre in (x.get("name"), x.get("model")) for x in datos["models"])
         modelos = sorted({x.get("name") or x.get("model") for x in datos["models"]
                           if isinstance(x, dict) and isinstance(x.get("name") or x.get("model"), str)})
-        mensaje = "Ollama disponible; modelo instalado." if instalado else (
-            f"El modelo no está instalado. Ejecuta manualmente: ollama pull {modelo}."
-        )
-        return {"ollama": instalado, "servicio_disponible": True, "modelo": modelo,
-                "skill": "evaluar_riesgo", "mensaje": mensaje, "modelos_instalados": modelos,
-                "timeout_segundos": config["timeout"],
-                "think_configurado": "auto" if config["think"] is None else ("true" if config["think"] else "false")}
+        cargados = _modelos_cargados_ollama(config)
+        cargado = nombre in cargados or modelo in cargados
+        if instalado and cargado:
+            mensaje = "Ollama conectado; modelo disponible y cargado actualmente en memoria."
+        elif instalado:
+            mensaje = "Ollama conectado; modelo disponible para inferencia (en reposo fuera de memoria; se cargará al evaluar)."
+        else:
+            mensaje = f"Ollama conectado, pero el modelo no está instalado. Ejecuta manualmente: ollama pull {modelo}."
+        return {
+            "ollama": instalado,
+            "ollama_conectado": True,
+            "modelo_disponible": instalado,
+            "modelo_cargado": cargado,
+            "modelos_cargados": cargados,
+            "servicio_disponible": True,
+            "modelo": modelo,
+            "skill": "evaluar_riesgo",
+            "mensaje": mensaje,
+            "modelos_instalados": modelos,
+            "timeout_segundos": config["timeout"],
+            "perfil_inferencia": config.get("perfil_inferencia", "estandar"),
+            "think_configurado": "auto" if config["think"] is None else ("true" if config["think"] else "false"),
+        }
     except OllamaError as exc:
-        return {"ollama": False, "servicio_disponible": False, "modelo": modelo,
-                "skill": "evaluar_riesgo", "mensaje": str(exc)}
+        return {
+            "ollama": False,
+            "ollama_conectado": False,
+            "modelo_disponible": False,
+            "modelo_cargado": False,
+            "modelos_cargados": [],
+            "servicio_disponible": False,
+            "modelo": modelo,
+            "skill": "evaluar_riesgo",
+            "mensaje": str(exc),
+        }

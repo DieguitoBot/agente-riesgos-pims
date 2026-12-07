@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agente PIMS v3 · Gestión de riesgos de privacidad</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23642694'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='18' font-weight='700' fill='white'%3EP%3C/text%3E%3C/svg%3E">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=versiones['css/style.css']) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/experimento.css', v=versiones['css/experimento.css']) }}">
 </head>
-<body>
+<body data-entorno="{{ entorno|default('local') }}">
     <a class="saltar-contenido" href="#contenido-principal">Saltar al contenido</a>
     <aside class="sidebar" aria-label="Espacio de trabajo PIMS">
         <a class="marca" href="/" aria-label="PIMS · Inicio"><span class="marca-icono">P</span><span class="marca-texto">PIMS <small>PRIVACY RISK MANAGEMENT</small></span><span class="version">V3</span></a>
@@ -22,6 +23,7 @@
         <div class="sidebar-pie">
             <details class="servicios-sidebar"><summary>Servicios del agente</summary>
                 <p id="estado-ollama" role="status">Comprobando Ollama…</p>
+                <p id="estado-modelo-memoria" class="detalle-servicio"></p>
                 <p>Base documental: <strong id="estado-base">Sin verificar</strong></p>
                 <small id="detalle-base">Consulta de solo lectura a PostgreSQL</small>
                 <button id="comprobar-ollama" type="button" class="boton-secundario">Comprobar conexión</button>
@@ -56,6 +58,7 @@
                 <label for="descripcion">Descripción del tratamiento</label>
                 <textarea
                     id="descripcion"
+                    maxlength="20000"
                     placeholder="Ejemplo: La universidad almacena DNI, correos y fotografías sin control de acceso por roles."
                     aria-describedby="ayuda-descripcion" required></textarea>
                 <p id="ayuda-descripcion" class="ayuda">Explica el contexto sin incluir datos personales reales ni información confidencial.</p>
@@ -249,7 +252,7 @@
                 </div>
                 <p class="datos-coleccion"><span id="total-evaluaciones">—</span> evaluaciones recibidas · <span id="alcance-historial">Consultando historial…</span></p><p id="estado-historial" role="status"></p>
                 <div class="tabla-contenedor"><table class="tabla-historial" role="table">
-                    <thead><tr><th scope="col">Fecha</th><th scope="col">Identificador y escenario</th><th scope="col">Riesgos</th><th scope="col">Acción</th></tr></thead>
+                    <thead><tr><th scope="col">Fecha</th><th scope="col">Identificador y escenario</th><th scope="col">Nivel y puntaje</th><th scope="col">Riesgos</th><th scope="col">Acción</th></tr></thead>
                     <tbody id="lista-historial" role="rowgroup"></tbody>
                 </table></div>
                 <nav class="paginacion" aria-label="Páginas del historial">
@@ -267,7 +270,7 @@
             <section class="panel"><div class="titulo-panel"><h2>Inventario documental</h2><p>Fuentes disponibles en PostgreSQL. Los fragmentos citados se cotejan desde los resultados de cada evaluación.</p></div><div class="tratamiento-herramientas"><div class="tratamiento-busqueda"><label for="buscar-documentos">Buscar documentos</label><input id="buscar-documentos" type="search" placeholder="Código, nombre, versión o tipo…" aria-controls="lista-documentos"></div><button id="recargar-documentos" type="button" class="boton-secundario">Actualizar inventario</button></div><p class="datos-coleccion"><span id="total-documentos">—</span> fuentes disponibles · <span id="alcance-documentos">Consultando inventario…</span></p><p id="estado-documentos" role="status"></p><div id="lista-documentos"></div></section>
         </section>
         <section id="vista-reportes" role="tabpanel" aria-labelledby="tab-reportes" hidden>
-            <section class="panel"><div class="titulo-panel"><h2>Exportar la evaluación actual</h2><p>Conserva el contenido del análisis y sus referencias. Abre una evaluación del historial para recuperar sus reportes.</p></div><p id="estado-reportes" class="nota">Todavía no hay una evaluación seleccionada.</p><div class="exportaciones"><button id="exportar-reporte" class="boton-secundario" type="button" disabled>Descargar análisis · TXT</button><a id="imprimir-reporte" class="enlace-boton" target="_blank" rel="noopener" hidden>Reporte HTML / Imprimir PDF</a><div id="exportaciones-guardadas"></div></div><button type="button" class="boton-secundario" data-ir-historial>Consultar historial</button></section>
+            <section class="panel"><div class="titulo-panel"><h2>Exportar la evaluación actual</h2><p>Conserva el contenido del análisis y sus referencias. Abre una evaluación del historial para recuperar sus reportes.</p></div><p id="estado-reportes" class="nota">Todavía no hay una evaluación seleccionada.</p><div class="exportaciones"><button id="exportar-reporte" class="boton-secundario" type="button" disabled>Descargar análisis · TXT</button><a id="imprimir-reporte" class="enlace-boton" target="_blank" rel="noopener" hidden>Reporte HTML / Imprimir PDF</a><div id="exportaciones-guardadas"></div></div><p id="error-reportes" class="error oculto" role="alert"></p><button type="button" class="boton-secundario" data-ir-historial>Consultar historial</button></section>
         </section>
         <dialog id="dialogo-plan" aria-labelledby="titulo-editar-plan">
             <form id="form-plan">
