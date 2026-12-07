@@ -1,5 +1,8 @@
 # Agente PIMS V3 — Evaluación y gestión de riesgos de privacidad
 
+Preparación para el VPS central: [integración PIMS, Docker y PostgreSQL 17](README-INTEGRACION-PIMS.md).
+El despliegue y la validación de inferencia en el VPS siguen pendientes.
+
 **V3 es la única aplicación mantenida de este repositorio.** Incluye evaluación
 con Ollama local, recuperación documental desde PostgreSQL, planes de tratamiento,
 actividades, historial de cambios y exportación de reportes y CSV.

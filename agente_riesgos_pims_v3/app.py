@@ -2,10 +2,12 @@ from hashlib import sha256
 import re
 from pathlib import Path
 import time
+from uuid import UUID
 
 import experimento as gestion
+import trabajos as cola_trabajos
 
-from flask import Flask, render_template, request, jsonify, Response, make_response
+from flask import Flask, g, render_template, request, jsonify, Response, make_response
 from knowledge.documento_iso import leer_secciones
 from knowledge.documento_ley import leer_articulos, AVISO
 from knowledge.controles_iso import CONTROLES
@@ -13,11 +15,48 @@ from db.repositorio import inventario, BaseNoDisponible
 from llm.ollama_client import consultar_estado
 from seguridad_documental import acceso_documental
 from skills.evaluacion_riesgo import evaluar_riesgo
+from seguridad_vps import instalar, limitar_evaluacion, requiere_permiso_vps
 
 app = Flask(__name__)
 # El lanzador local no usa debug: recargar HTML editado sin retener plantillas antiguas.
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
+instalar(app)
+
+
+@app.get('/health/live')
+def salud_proceso():
+    return jsonify(status='alive')
+
+
+@app.get('/health/ready')
+def salud_dependencias():
+    from db.entorno import sql_entorno
+    from db.repositorio import conectar
+    import os
+    estado = consultar_estado()
+    modelo_embed = os.getenv('RAG_EMBED_MODEL', 'embeddinggemma')
+    tag_embed = modelo_embed if ':' in modelo_embed.rsplit('/',1)[-1] else modelo_embed+':latest'
+    embeddings = tag_embed in estado.get('modelos_instalados', [])
+    corpus = False
+    asincrono = False
+    try:
+        with conectar() as con:
+            tipos = {fila[0] for fila in con.execute(sql_entorno('SELECT DISTINCT tipo FROM pims_riesgos.fragmentos'))}
+            vectores = con.execute(sql_entorno('SELECT count(*) FROM pims_riesgos.fragmentos WHERE embedding IS NOT NULL AND modelo_embedding=%s'), (modelo_embed,)).fetchone()[0]
+            con.execute(sql_entorno('SELECT id FROM gestitel_experimental.evaluaciones LIMIT 0'))
+            corpus = {'iso','ley','rag'} <= tipos and vectores > 0
+            try:
+                with con.transaction():
+                    con.execute(sql_entorno('SELECT id FROM gestitel_experimental.trabajos_evaluacion LIMIT 0'))
+                asincrono = True
+            except Exception:
+                asincrono = False
+    except BaseNoDisponible:
+        pass
+    listo = bool(estado.get('ollama') and embeddings and corpus)
+    return jsonify(ready=listo, generacion=bool(estado.get('ollama')), embeddings=embeddings,
+                   corpus=corpus, asincrono_disponible=asincrono), 200 if listo else 503
 
 
 @app.route("/")
@@ -61,6 +100,7 @@ def api_status():
 
 
 @app.route("/api/evaluar", methods=["POST"])
+@limitar_evaluacion
 def api_evaluar():
     datos = request.get_json(silent=True)
     if not isinstance(datos, dict):
@@ -77,6 +117,8 @@ def api_evaluar():
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
+    if getattr(g, 'trazabilidad', None):
+        resultado['trazabilidad'] = dict(g.trazabilidad)
     if datos.get("exigir_ia") is True and not resultado["llm_disponible"]:
         return jsonify(error=resultado["mensaje"], codigo="ia_no_disponible",
                        resultado_preliminar=resultado), 503
@@ -87,6 +129,97 @@ def api_evaluar():
         except BaseNoDisponible:
             return jsonify(error='El análisis terminó, pero no pudo guardarse en PIMS v3. Intenta de nuevo.'), 503
     return jsonify(resultado)
+
+
+def _contexto_asincrono():
+    actor = getattr(g, 'actor', None) or 'local'
+    trazabilidad = dict(getattr(g, 'trazabilidad', None) or {})
+    if not getattr(g, 'acceso_vps', False):
+        for cabecera, campo in (
+            ('X-Request-ID', 'request_id'),
+            ('X-Correlation-ID', 'correlation_id'),
+            ('X-Execution-ID', 'execution_id'),
+        ):
+            valor = request.headers.get(cabecera)
+            if valor:
+                try:
+                    trazabilidad[campo] = str(UUID(valor))
+                except (ValueError, AttributeError) as exc:
+                    raise ValueError('Identificador de trazabilidad inválido.') from exc
+    return actor, trazabilidad, request.headers.get('Idempotency-Key')
+
+
+@app.post('/api/evaluaciones/asincronas')
+def api_crear_evaluacion_asincrona():
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({'error': 'Envía un objeto JSON válido con los datos de evaluación.'}), 400
+    try:
+        actor, trazabilidad, clave = _contexto_asincrono()
+        trabajo = cola_trabajos.crear_trabajo(
+            datos, actor=actor, clave_idempotencia=clave, trazabilidad=trazabilidad
+        )
+    except cola_trabajos.ConflictoIdempotencia as exc:
+        return jsonify(error=str(exc), codigo='conflicto_idempotencia'), 409
+    except cola_trabajos.RegistroIdempotenciaLleno as exc:
+        return jsonify(error=str(exc), codigo='idempotencia_saturada'), 429, {'Retry-After': '60'}
+    except cola_trabajos.ColaLlena as exc:
+        return jsonify(error=str(exc), codigo='cola_llena'), 429, {'Retry-After': '30'}
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except BaseNoDisponible:
+        return jsonify(error='No se pudo registrar el trabajo en PostgreSQL.'), 503
+    cabeceras = {'Location': trabajo['consulta_url']}
+    if trabajo['estado'] in ('pendiente', 'en_curso'):
+        cabeceras['Retry-After'] = '5'
+    if trabajo.get('reutilizado'):
+        cabeceras['X-Idempotent-Replay'] = 'true'
+    return jsonify(trabajo), 202, cabeceras
+
+
+@app.get('/api/evaluaciones/asincronas')
+def api_listar_evaluaciones_asincronas():
+    limite_raw = request.args.get('limite', '50')
+    try:
+        limite = int(limite_raw)
+    except ValueError:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    if limite < 1:
+        return jsonify(error='El parámetro limite debe ser un entero positivo.'), 400
+    actor = getattr(g, 'actor', None) or 'local'
+    try:
+        return jsonify(trabajos=cola_trabajos.listar_trabajos(limite=limite, actor=actor))
+    except BaseNoDisponible:
+        return jsonify(error='La base de trabajos no está disponible.'), 503
+
+
+@app.get('/api/evaluaciones/asincronas/<trabajo_id>')
+def api_consultar_evaluacion_asincrona(trabajo_id):
+    actor = getattr(g, 'actor', None) or 'local'
+    try:
+        trabajo = cola_trabajos.obtener_trabajo(trabajo_id, actor=actor)
+    except cola_trabajos.AccesoDenegadoTrabajo as exc:
+        return jsonify(error=str(exc), codigo='acceso_denegado'), 403
+    except cola_trabajos.TrabajoNoEncontrado as exc:
+        return jsonify(error=str(exc)), 404
+    except BaseNoDisponible:
+        return jsonify(error='La base de trabajos no está disponible.'), 503
+    cabeceras = {'Retry-After': '5'} if trabajo['estado'] in ('pendiente', 'en_curso') else {}
+    return jsonify(trabajo), 200, cabeceras
+
+
+@app.post('/api/evaluaciones/asincronas/<trabajo_id>/cancelar')
+def api_cancelar_evaluacion_asincrona(trabajo_id):
+    actor = getattr(g, 'actor', None) or 'local'
+    try:
+        payload, codigo = cola_trabajos.solicitar_cancelacion(trabajo_id, actor=actor)
+    except cola_trabajos.AccesoDenegadoTrabajo as exc:
+        return jsonify(error=str(exc), codigo='acceso_denegado'), 403
+    except cola_trabajos.TrabajoNoEncontrado as exc:
+        return jsonify(error=str(exc)), 404
+    except BaseNoDisponible:
+        return jsonify(error='La base de trabajos no está disponible.'), 503
+    return jsonify(payload), codigo
 
 
 @app.get('/api/fuente-iso/<codigo>')
@@ -145,6 +278,7 @@ def conflicto(error):
 
 
 @app.get('/api/experimento/evaluaciones')
+@requiere_permiso_vps('evaluaciones:leer')
 def historial():
     limite_raw = request.args.get('limite', '100')
     try:
@@ -160,6 +294,7 @@ def historial():
 
 
 @app.get('/api/experimento/planes/<int:plan_id>/cambios')
+@requiere_permiso_vps('planes:leer')
 def historial_cambios_plan(plan_id):
     try:
         return jsonify(cambios=gestion.listar_cambios_plan(plan_id))
@@ -168,6 +303,7 @@ def historial_cambios_plan(plan_id):
 
 
 @app.get('/api/experimento/evaluaciones/<evaluacion>')
+@requiere_permiso_vps('evaluaciones:leer')
 def detalle_experimental(evaluacion):
     try:
         detalle = gestion.obtener_evaluacion(evaluacion)
@@ -178,6 +314,7 @@ def detalle_experimental(evaluacion):
 
 
 @app.put('/api/experimento/planes/<int:plan_id>')
+@requiere_permiso_vps('planes:escribir')
 def editar_plan(plan_id):
     try:
         return jsonify(gestion.actualizar_plan(plan_id, request.get_json(silent=True)))
@@ -190,6 +327,7 @@ def editar_plan(plan_id):
 
 
 @app.get('/api/experimento/evaluaciones/<evaluacion>/reporte')
+@requiere_permiso_vps('reportes:leer')
 def exportar_experimento(evaluacion):
     formato = request.args.get('formato', 'txt')
     if formato not in ('txt', 'base', 'csv', 'html'):

@@ -1,4 +1,5 @@
 """Importación inicial explícita e idempotente: python -m db.migrar [--inventario]."""
+from db.entorno import sql_entorno
 import argparse
 import hashlib
 import json
@@ -104,40 +105,40 @@ def migrar(claves=None):
         if not documentos:
             raise ValueError('No se encontraron las fuentes solicitadas; no se modifica PostgreSQL.')
     with conectar_admin() as con:
-        con.execute((BASE / 'db/schema.sql').read_text())
+        con.execute(sql_entorno((BASE / 'db/schema.sql').read_text()))
         from db.admin import habilitar_lectura
         habilitar_lectura(con)
         for clave,categoria,titulo,huella,contenido,original,meta,fragmentos in documentos:
             if meta.get('codigo_documental'):
-                anterior = con.execute("SELECT clave FROM pims_riesgos.documentos WHERE metadatos->>'codigo_documental'=%s",
+                anterior = con.execute(sql_entorno("SELECT clave FROM pims_riesgos.documentos WHERE metadatos->>'codigo_documental'=%s"),
                                        (meta['codigo_documental'],)).fetchone()
                 if anterior:
                     clave = anterior[0]  # Renombrar la fuente no duplica el documento.
             # Archivar fuentes de cualquier categoría antes de sustituir sus bytes.
-            con.execute('''INSERT INTO pims_riesgos.versiones_documentales
+            con.execute(sql_entorno('''INSERT INTO pims_riesgos.versiones_documentales
                     (clave,sha256,original,metadatos,fragmentos)
                     SELECT d.clave,d.sha256,d.original,d.metadatos,
                         COALESCE(jsonb_agg(f.datos ORDER BY f.id) FILTER (WHERE f.id IS NOT NULL), '[]'::jsonb)
                     FROM pims_riesgos.documentos d
                     LEFT JOIN pims_riesgos.fragmentos f ON f.documento_id=d.id
                     WHERE d.clave=%s AND d.sha256<>%s GROUP BY d.id
-                    ON CONFLICT(clave,sha256) DO NOTHING''', (clave, huella))
-            fila = con.execute('''INSERT INTO pims_riesgos.documentos
+                    ON CONFLICT(clave,sha256) DO NOTHING'''), (clave, huella))
+            fila = con.execute(sql_entorno('''INSERT INTO pims_riesgos.documentos
                 (clave,categoria,titulo,sha256,contenido,original,metadatos) VALUES (%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(clave) DO UPDATE SET categoria=excluded.categoria,titulo=excluded.titulo,
                 sha256=excluded.sha256,contenido=excluded.contenido,original=excluded.original,
                 metadatos=excluded.metadatos,actualizado=CASE WHEN
                 (pims_riesgos.documentos.sha256,pims_riesgos.documentos.metadatos) IS DISTINCT FROM
-                (excluded.sha256,excluded.metadatos) THEN now() ELSE pims_riesgos.documentos.actualizado END RETURNING id''',
+                (excluded.sha256,excluded.metadatos) THEN now() ELSE pims_riesgos.documentos.actualizado END RETURNING id'''),
                 (clave,categoria,titulo,huella,contenido,original,Jsonb(meta))).fetchone()
             claves = [tipo + ':' + codigo for tipo,codigo,_ in fragmentos]
-            con.execute("DELETE FROM pims_riesgos.fragmentos WHERE documento_id=%s AND NOT (tipo || ':' || codigo = ANY(%s))", (fila[0], claves))
+            con.execute(sql_entorno("DELETE FROM pims_riesgos.fragmentos WHERE documento_id=%s AND NOT (tipo || ':' || codigo = ANY(%s))"), (fila[0], claves))
             for tipo,codigo,datos in fragmentos:
-                con.execute('''INSERT INTO pims_riesgos.fragmentos(documento_id,tipo,codigo,datos)
+                con.execute(sql_entorno('''INSERT INTO pims_riesgos.fragmentos(documento_id,tipo,codigo,datos)
                     VALUES (%s,%s,%s,%s) ON CONFLICT(documento_id,tipo,codigo) DO UPDATE SET
                     embedding=CASE WHEN pims_riesgos.fragmentos.datos=excluded.datos THEN pims_riesgos.fragmentos.embedding ELSE NULL END,
                     modelo_embedding=CASE WHEN pims_riesgos.fragmentos.datos=excluded.datos THEN pims_riesgos.fragmentos.modelo_embedding ELSE NULL END,
-                    datos=excluded.datos''', (fila[0],tipo,codigo,Jsonb(datos)))
+                    datos=excluded.datos'''), (fila[0],tipo,codigo,Jsonb(datos)))
     return len(documentos)
 
 

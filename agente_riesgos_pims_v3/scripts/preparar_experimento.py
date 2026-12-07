@@ -31,6 +31,8 @@ def huella_corpus(con):
 
 
 def main():
+    from db.entorno import exigir_local
+    exigir_local()
     import argparse
     parser = argparse.ArgumentParser(description="Importar corpus desde una base local existente sin modificarla")
     parser.add_argument("--env-origen", required=True, type=Path)

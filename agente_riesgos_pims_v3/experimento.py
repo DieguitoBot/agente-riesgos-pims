@@ -1,4 +1,5 @@
 """Persistencia de PIMS v3: resultados originales y planes editables separados."""
+from db.entorno import sql_entorno
 from mantenimiento.metricas import medir
 import csv
 from datetime import date, datetime
@@ -51,42 +52,48 @@ def referencias_riesgo(resultado, riesgo):
     return refs
 
 
+def guardar_evaluacion_en_conexion(con, resultado, duracion=0, procedencia='ollama_experimental'):
+    if not resultado.get('reporte_ia_generado') and procedencia != 'demostracion':
+        raise ValueError('Solo se guardan evaluaciones de IA válidas.')
+    evaluacion = uuid.UUID(resultado['evaluacion_id']) if resultado.get('evaluacion_id') else uuid.uuid4()
+    con.execute(sql_entorno('''INSERT INTO gestitel_experimental.evaluaciones
+        (id,titulo,procedencia,duracion_segundos,resultado,reporte_base)
+        VALUES (%s,%s,%s,%s,%s,%s)'''), (evaluacion, resultado['descripcion'][:120],
+        procedencia, duracion, Jsonb(resultado), resultado['reporte_texto']))
+    for n, riesgo in enumerate(resultado['analisis_ia']['riesgos_identificados'], 1):
+        plan_id = con.execute(sql_entorno('''INSERT INTO gestitel_experimental.tratamientos
+            (evaluacion_id,codigo,riesgo,hecho,amenaza,vulnerabilidad,dano,medida,
+             verificacion,prioridad,referencias)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id'''),
+            (evaluacion, f'R-{n:02}', riesgo['riesgo'], riesgo.get('evidencia', ''),
+             riesgo.get('amenaza', ''), riesgo.get('vulnerabilidad', ''),
+             riesgo.get('dano_personas', ''), riesgo.get('medida_concreta', ''),
+             riesgo.get('verificacion', ''), riesgo.get('prioridad', ''),
+             Jsonb(referencias_riesgo(resultado, riesgo['riesgo'])))).fetchone()[0]
+        if riesgo.get('medida_concreta'):
+            con.execute(sql_entorno('''INSERT INTO gestitel_experimental.actividades
+                (tratamiento_id,orden,descripcion) VALUES (%s,1,%s)'''),
+                (plan_id, riesgo['medida_concreta']))
+    return str(evaluacion)
+
+
 @medir('persistencia')
 def guardar_evaluacion(resultado, duracion=0, procedencia='ollama_experimental'):
     if not resultado.get('reporte_ia_generado') and procedencia != 'demostracion':
         raise ValueError('Solo se guardan evaluaciones de IA válidas.')
-    evaluacion = uuid.UUID(resultado['evaluacion_id']) if resultado.get('evaluacion_id') else uuid.uuid4()
     with conectar() as con:
-        con.execute('''INSERT INTO gestitel_experimental.evaluaciones
-            (id,titulo,procedencia,duracion_segundos,resultado,reporte_base)
-            VALUES (%s,%s,%s,%s,%s,%s)''', (evaluacion, resultado['descripcion'][:120],
-            procedencia, duracion, Jsonb(resultado), resultado['reporte_texto']))
-        for n, riesgo in enumerate(resultado['analisis_ia']['riesgos_identificados'], 1):
-            plan_id = con.execute('''INSERT INTO gestitel_experimental.tratamientos
-                (evaluacion_id,codigo,riesgo,hecho,amenaza,vulnerabilidad,dano,medida,
-                 verificacion,prioridad,referencias)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
-                (evaluacion, f'R-{n:02}', riesgo['riesgo'], riesgo.get('evidencia', ''),
-                 riesgo.get('amenaza', ''), riesgo.get('vulnerabilidad', ''),
-                 riesgo.get('dano_personas', ''), riesgo.get('medida_concreta', ''),
-                 riesgo.get('verificacion', ''), riesgo.get('prioridad', ''),
-                 Jsonb(referencias_riesgo(resultado, riesgo['riesgo'])))).fetchone()[0]
-            if riesgo.get('medida_concreta'):
-                con.execute('''INSERT INTO gestitel_experimental.actividades
-                    (tratamiento_id,orden,descripcion) VALUES (%s,1,%s)''',
-                    (plan_id, riesgo['medida_concreta']))
-    return str(evaluacion)
+        return guardar_evaluacion_en_conexion(con, resultado, duracion=duracion, procedencia=procedencia)
 
 
 def listar_evaluaciones(limite=100):
     limite = max(1, min(int(limite), 500))
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
-            filas = cur.execute('''SELECT e.id,e.creado,e.titulo,e.procedencia,
+            filas = cur.execute(sql_entorno('''SELECT e.id,e.creado,e.titulo,e.procedencia,
                 e.duracion_segundos,count(t.id) AS riesgos
                 FROM gestitel_experimental.evaluaciones e
                 LEFT JOIN gestitel_experimental.tratamientos t ON t.evaluacion_id=e.id
-                GROUP BY e.id ORDER BY e.creado DESC LIMIT %s''', (limite,)).fetchall()
+                GROUP BY e.id ORDER BY e.creado DESC LIMIT %s'''), (limite,)).fetchall()
     return serializar(filas)
 
 
@@ -95,25 +102,25 @@ def listar_cambios_plan(plan_id, limite=50):
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
             existe = cur.execute(
-                'SELECT id, codigo, riesgo FROM gestitel_experimental.tratamientos WHERE id=%s',
+                sql_entorno('SELECT id, codigo, riesgo FROM gestitel_experimental.tratamientos WHERE id=%s'),
                 (plan_id,),
             ).fetchone()
             if not existe:
                 raise NoEncontrado('Plan no encontrado.')
-            filas = cur.execute('''SELECT id, creado, antes, despues
+            filas = cur.execute(sql_entorno('''SELECT id, creado, antes, despues
                 FROM gestitel_experimental.cambios
                 WHERE tratamiento_id=%s
-                ORDER BY creado DESC, id DESC LIMIT %s''', (plan_id, limite)).fetchall()
+                ORDER BY creado DESC, id DESC LIMIT %s'''), (plan_id, limite)).fetchall()
     return serializar(filas)
 
 
 def _planes(con, evaluacion):
     with con.cursor(row_factory=dict_row) as cur:
-        planes = cur.execute('''SELECT * FROM gestitel_experimental.tratamientos
-            WHERE evaluacion_id=%s ORDER BY id''', (evaluacion,)).fetchall()
+        planes = cur.execute(sql_entorno('''SELECT * FROM gestitel_experimental.tratamientos
+            WHERE evaluacion_id=%s ORDER BY id'''), (evaluacion,)).fetchall()
         for plan in planes:
-            plan['actividades'] = cur.execute('''SELECT id,descripcion,responsable,fecha_fin,completada
-                FROM gestitel_experimental.actividades WHERE tratamiento_id=%s ORDER BY orden,id''',
+            plan['actividades'] = cur.execute(sql_entorno('''SELECT id,descripcion,responsable,fecha_fin,completada
+                FROM gestitel_experimental.actividades WHERE tratamiento_id=%s ORDER BY orden,id'''),
                 (plan['id'],)).fetchall()
     return serializar(planes)
 
@@ -122,7 +129,7 @@ def obtener_evaluacion(valor):
     evaluacion = identificador(valor)
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
-            fila = cur.execute('SELECT * FROM gestitel_experimental.evaluaciones WHERE id=%s',
+            fila = cur.execute(sql_entorno('SELECT * FROM gestitel_experimental.evaluaciones WHERE id=%s'),
                                (evaluacion,)).fetchone()
         if not fila:
             raise NoEncontrado('Evaluación no encontrada.')
@@ -208,7 +215,7 @@ def actualizar_plan(plan_id, datos):
     nuevo = validar_plan(datos)
     with conectar() as con:
         with con.cursor(row_factory=dict_row) as cur:
-            previo = cur.execute('SELECT * FROM gestitel_experimental.tratamientos WHERE id=%s FOR UPDATE',
+            previo = cur.execute(sql_entorno('SELECT * FROM gestitel_experimental.tratamientos WHERE id=%s FOR UPDATE'),
                                   (plan_id,)).fetchone()
             if not previo:
                 raise NoEncontrado('Plan no encontrado.')
@@ -219,18 +226,18 @@ def actualizar_plan(plan_id, datos):
                       'evidencia_verificacion','verificado_por','fecha_verificacion',
                       'probabilidad_residual','impacto_residual')
             # Los nombres son constantes de código, nunca datos del usuario.
-            cur.execute('UPDATE gestitel_experimental.tratamientos SET ' +
+            cur.execute(sql_entorno('UPDATE gestitel_experimental.tratamientos SET ' +
                         ','.join(c+'=%s' for c in campos) +
-                        ',version=version+1,actualizado=now() WHERE id=%s',
+                        ',version=version+1,actualizado=now() WHERE id=%s'),
                         tuple(nuevo[c] for c in campos)+(plan_id,))
-            cur.execute('DELETE FROM gestitel_experimental.actividades WHERE tratamiento_id=%s', (plan_id,))
+            cur.execute(sql_entorno('DELETE FROM gestitel_experimental.actividades WHERE tratamiento_id=%s'), (plan_id,))
             for n, a in enumerate(nuevo['actividades'], 1):
-                cur.execute('''INSERT INTO gestitel_experimental.actividades
+                cur.execute(sql_entorno('''INSERT INTO gestitel_experimental.actividades
                     (tratamiento_id,orden,descripcion,responsable,fecha_fin,completada)
-                    VALUES (%s,%s,%s,%s,%s,%s)''',
+                    VALUES (%s,%s,%s,%s,%s,%s)'''),
                     (plan_id,n,a['descripcion'],a['responsable'],a['fecha_fin'],a['completada']))
             despues = next(p for p in _planes(con, previo['evaluacion_id']) if p['id'] == plan_id)
-            cur.execute('INSERT INTO gestitel_experimental.cambios(tratamiento_id,antes,despues) VALUES (%s,%s,%s)',
+            cur.execute(sql_entorno('INSERT INTO gestitel_experimental.cambios(tratamiento_id,antes,despues) VALUES (%s,%s,%s)'),
                         (plan_id,Jsonb(antes),Jsonb(despues)))
     return despues
 

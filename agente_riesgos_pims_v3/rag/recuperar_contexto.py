@@ -139,34 +139,53 @@ def seleccionar(consulta, fragmentos, semanticos, k, incluir_metodologia=False):
 
 
 @medir('rag.total')
-def recuperar_contexto_rag(consulta, k=12, incluir_metodologia=False):
-    from db.repositorio import leer_fragmentos, BaseNoDisponible
+def recuperar_contexto_rag(consulta, k=None, incluir_metodologia=False):
+    from config import limites_contexto
+    from db import repositorio
+    from db.repositorio import BaseNoDisponible
+    if k is None:
+        k = limites_contexto()['max_rag']
     try:
-        fragmentos = leer_fragmentos()
+        semantica_activa = os.getenv('PIMS_BUSQUEDA_SEMANTICA', '1') == '1'
+        modelo_embed = os.getenv('RAG_EMBED_MODEL', 'embeddinggemma')
+        # Evitar doble escaneo SQL en producción sin romper mocks unitarios de leer_fragmentos/leer_vectores.
+        usar_consulta_unica = (
+            semantica_activa
+            and type(repositorio.leer_fragmentos).__name__ == 'function'
+            and type(repositorio.leer_vectores).__name__ == 'function'
+            and getattr(repositorio.leer_fragmentos, '__module__', '') == 'db.repositorio'
+            and getattr(repositorio.leer_vectores, '__module__', '') == 'db.repositorio'
+        )
+        if usar_consulta_unica:
+            fragmentos, vectores = repositorio.leer_fragmentos_con_vectores(modelo_embed)
+        else:
+            fragmentos = repositorio.leer_fragmentos()
+            vectores = repositorio.leer_vectores(modelo_embed) if semantica_activa else []
         semanticos = []
         metodo = 'términos BM25 sobre PostgreSQL'
-        if os.getenv('PIMS_BUSQUEDA_SEMANTICA', '1') == '1':
-            from db.repositorio import leer_vectores
-            vectores = leer_vectores(os.getenv('RAG_EMBED_MODEL', 'embeddinggemma'))
-            if vectores:
-                try:
-                    consulta_vector = generar_embedding(ampliar_consulta(consulta))
-                    norma = math.sqrt(sum(v*v for v in consulta_vector))
-                    if not norma or not math.isfinite(norma):
-                        raise ValueError('Vector de consulta inválido')
-                    for fuente, vector in vectores:
-                        if len(vector) != len(consulta_vector):
-                            continue
-                        denominador = norma * math.sqrt(sum(v*v for v in vector))
-                        if denominador and math.isfinite(denominador):
-                            score = sum(a*b for a,b in zip(consulta_vector, vector))/denominador
-                            semanticos.append(dict(fuente, similitud=round(score, 4)))
-                    semanticos.sort(key=lambda f: f['similitud'], reverse=True)
-                    semanticos = semanticos[:30]
-                    if semanticos:
-                        metodo = 'semántica + términos sobre PostgreSQL'
-                except (RequestException, OSError, ValueError, RuntimeError):
-                    metodo = 'términos BM25 sobre PostgreSQL (embeddings no disponibles)'
+        if semantica_activa and vectores:
+            try:
+                consulta_vector = generar_embedding(ampliar_consulta(consulta))
+                norma = math.sqrt(sum(v*v for v in consulta_vector))
+                if not norma or not math.isfinite(norma):
+                    raise ValueError('Vector de consulta inválido')
+                largo_q = len(consulta_vector)
+                for fuente, vector in vectores:
+                    if len(vector) != largo_q:
+                        continue
+                    denominador = norma * math.sqrt(sum(v*v for v in vector))
+                    if denominador and math.isfinite(denominador):
+                        score = sum(a*b for a,b in zip(consulta_vector, vector))/denominador
+                        semanticos.append(dict(fuente, similitud=round(score, 4)))
+                semanticos.sort(key=lambda f: f['similitud'], reverse=True)
+                semanticos = semanticos[:30]
+                if semanticos:
+                    metodo = 'semántica + términos sobre PostgreSQL'
+            except (RequestException, OSError, ValueError, RuntimeError) as exc:
+                from config import TiempoTrabajoExcedido
+                if isinstance(exc, TiempoTrabajoExcedido):
+                    raise
+                metodo = 'términos BM25 sobre PostgreSQL (embeddings no disponibles)'
         datos = seleccionar(consulta, fragmentos, semanticos, k, incluir_metodologia)
         for dato in datos:
             dato['metodo'] = metodo

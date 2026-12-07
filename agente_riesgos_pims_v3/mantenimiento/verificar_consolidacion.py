@@ -2,6 +2,7 @@
 
 No importa fuentes ni altera registros. Evidencias privadas en datos/consolidacion/.
 """
+from db.entorno import sql_entorno
 import argparse
 from collections import Counter
 import hashlib
@@ -21,15 +22,15 @@ def main():
     salida=BASE/'datos/consolidacion';func=salida/'funcional'
     antes=json.loads((salida/'base_antes.json').read_text());documentos=inventario()
     with conectar() as con:
-        con.execute('SET TRANSACTION READ ONLY')
-        actuales={str(i):(h,r) for i,h,r in con.execute('SELECT id,md5(resultado::text),md5(reporte_base) FROM gestitel_experimental.evaluaciones').fetchall()}
+        con.execute(sql_entorno('SET TRANSACTION READ ONLY'))
+        actuales={str(i):(h,r) for i,h,r in con.execute(sql_entorno('SELECT id,md5(resultado::text),md5(reporte_base) FROM gestitel_experimental.evaluaciones')).fetchall()}
         assert all(actuales[e['id']]==(e['resultado'],e['reporte']) for e in antes['evaluaciones'])
-        grupos=con.execute('''SELECT d.categoria,count(DISTINCT d.id),count(f.id),count(f.embedding)
+        grupos=con.execute(sql_entorno('''SELECT d.categoria,count(DISTINCT d.id),count(f.id),count(f.embedding)
             FROM pims_riesgos.documentos d LEFT JOIN pims_riesgos.fragmentos f ON d.id=f.documento_id
-            GROUP BY d.categoria ORDER BY d.categoria''').fetchall()
-        archivos=con.execute('SELECT count(*) FROM pims_riesgos.versiones_documentales').fetchone()[0]
-        duplicados=con.execute("SELECT sha256,array_agg(clave) FROM pims_riesgos.documentos GROUP BY sha256 HAVING count(*)>1").fetchall()
-        originales=con.execute("SELECT count(*) FROM pims_riesgos.documentos WHERE sha256<>encode(sha256(original),'hex')").fetchone()[0]
+            GROUP BY d.categoria ORDER BY d.categoria''')).fetchall()
+        archivos=con.execute(sql_entorno('SELECT count(*) FROM pims_riesgos.versiones_documentales')).fetchone()[0]
+        duplicados=con.execute(sql_entorno("SELECT sha256,array_agg(clave) FROM pims_riesgos.documentos GROUP BY sha256 HAVING count(*)>1")).fetchall()
+        originales=con.execute(sql_entorno("SELECT count(*) FROM pims_riesgos.documentos WHERE sha256<>encode(sha256(original),'hex')")).fetchone()[0]
     iso,huella_iso=leer_norma('iso');ley,huella_ley=leer_norma('ley')
     assert huella_iso==hashlib.sha256((BASE.parent/'ISO_IEC_27701_2025.md').read_bytes()).hexdigest()
     assert len([d for d in documentos if d['sha256']==huella_iso])==1 and originales==0

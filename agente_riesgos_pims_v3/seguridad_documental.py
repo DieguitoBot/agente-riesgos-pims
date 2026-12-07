@@ -5,7 +5,7 @@ from ipaddress import ip_address
 import os
 from urllib.parse import urlsplit
 
-from flask import jsonify, make_response, request
+from flask import g, jsonify, make_response, request
 
 
 def _loopback(valor):
@@ -42,7 +42,7 @@ def acceso_documental(vista):
         autorizacion = request.headers.get('Authorization', '')
         autenticado = bool(token) and compare_digest(
             autorizacion.encode('utf-8'), ('Bearer ' + token).encode('utf-8'))
-        if not (_local() or autenticado):
+        if not (_local() or autenticado or getattr(g, 'acceso_vps', False)):
             respuesta = make_response(jsonify(error='Acceso documental no autorizado.'), 401)
             respuesta.headers['WWW-Authenticate'] = 'Bearer'
         else:

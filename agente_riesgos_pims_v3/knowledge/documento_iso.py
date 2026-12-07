@@ -148,6 +148,10 @@ def recuperar_contexto(descripcion, rol):
     texto = normalizar(descripcion)
     palabras_desc = set(re.findall(r'[a-z]{5,}', texto))
     candidatos = []
+    from config import limites_contexto
+    limites = limites_contexto()
+    max_chars = limites['max_chars_iso']
+    max_iso = limites['max_iso']
     for codigo, control in catalogo_para_rol(rol).items():
         puntos = sum(2 for palabra in TEMAS.get(codigo, [])
                      if re.search(r'\b' + re.escape(palabra), texto))
@@ -157,9 +161,9 @@ def recuperar_contexto(descripcion, rol):
         if puntos and seccion:
             # Limitar contexto, señalando explícitamente cualquier truncamiento.
             candidatos.append((puntos, dict(seccion, control=codigo, nombre=control['nombre'],
-                texto=seccion['texto'][:1800], truncado=len(seccion['texto']) > 1800)))
+                texto=seccion['texto'][:max_chars], truncado=len(seccion['texto']) > max_chars)))
     candidatos.sort(key=lambda item: (-item[0], item[1]['control']))
-    fragmentos = [item[1] for item in candidatos[:8]]
+    fragmentos = [item[1] for item in candidatos[:max_iso]]
     return dict(estado='recuperado' if fragmentos else 'sin_coincidencias', fragmentos=fragmentos,
         fundamentos=[{k:v for k,v in secciones[c].items() if k!='texto'} for c in ('4.3','6.1.2','6.1.3','8.2','8.3','A.1','A.2','A.3') if c in secciones],
         sha256=huella, mensaje='Fuente OCR aportada por el usuario; verificar ambigüedades con el PDF. '

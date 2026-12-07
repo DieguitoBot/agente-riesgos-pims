@@ -35,7 +35,8 @@ class TestRAGCalidad(unittest.TestCase):
         self.assertTrue(all(f['archivo'] == 'ley.md' for f in fs))
 
     def test_prefijos_diferencian_documento_y_consulta(self):
-        with patch.dict('os.environ', {'RAG_EMBED_MODEL': 'embeddinggemma'}), patch('rag.embeddings.requests.post') as pedir:
+        with patch.dict('os.environ', {'RAG_EMBED_MODEL': 'embeddinggemma'}), patch('rag.embeddings.requests.Session') as sesion:
+            pedir = sesion.return_value.__enter__.return_value.post
             pedir.return_value.json.return_value = {'embeddings': [[1, 0]]}
             generar_embeddings(['Documento'])
             self.assertEqual(pedir.call_args.kwargs['json']['input'], ['title: none | text: Documento'])

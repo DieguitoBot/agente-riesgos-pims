@@ -1,0 +1,1 @@
+Adaptador legacy real en 53d072051cdf8cc97b38f5f7a1dcc90b350f2b24: Bearer, ruta, RiskOutput, UUID, errores, timeout, sin redirect/retry y limite 2 MB: aprobado (transporte sintetico).
