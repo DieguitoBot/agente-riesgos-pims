@@ -2,7 +2,108 @@ const form = document.getElementById("formRiesgo");
 const resultado = document.getElementById("resultado");
 let ultimoResultado = null;
 let controladorEvaluacion = null;
+let evaluacionEnCurso = false;
+let trabajoActivoId = null;
+let temporizadorEspera = null;
+let temporizadorSondeo = null;
+let asincronoDisponible = document.body.dataset.entorno === "vps";
+const CLAVE_TRABAJO_ACTIVO = "pims_v3_trabajo_activo";
 const errorBox = document.getElementById("error");
+
+async function leerJsonSeguro(respuesta) {
+    const texto = await respuesta.text();
+    if (!texto) return {};
+    try {
+        return JSON.parse(texto);
+    } catch {
+        return {};
+    }
+}
+
+function formatearDuracion(segundosTotales) {
+    const seg = Math.max(0, Math.floor(segundosTotales));
+    if (seg < 60) return `${seg} s`;
+    const min = Math.floor(seg / 60);
+    const resto = seg % 60;
+    return `${min} min ${String(resto).padStart(2, "0")} s`;
+}
+
+function generarClaveIdempotencia() {
+    const aleatorio = (window.crypto && typeof window.crypto.randomUUID === "function")
+        ? window.crypto.randomUUID().replaceAll("-", "").slice(0, 16)
+        : Math.random().toString(36).slice(2, 14);
+    return `ui-${Date.now().toString(36)}-${aleatorio}`;
+}
+
+function usarFlujoAsincrono() {
+    return asincronoDisponible || document.body.dataset.entorno === "vps";
+}
+
+function guardarTrabajoLocal(trabajo) {
+    try {
+        localStorage.setItem(CLAVE_TRABAJO_ACTIVO, JSON.stringify({
+            trabajo_id: trabajo.trabajo_id,
+            iniciado_en: trabajo.iniciado_en || trabajo.creado_en || new Date().toISOString(),
+        }));
+    } catch {
+        // Ignorar si almacenamiento local está restringido.
+    }
+}
+
+function leerTrabajoLocal() {
+    try {
+        const crudo = localStorage.getItem(CLAVE_TRABAJO_ACTIVO);
+        return crudo ? JSON.parse(crudo) : null;
+    } catch {
+        return null;
+    }
+}
+
+function limpiarTrabajoLocal() {
+    try {
+        localStorage.removeItem(CLAVE_TRABAJO_ACTIVO);
+    } catch {
+        // Ignorar si almacenamiento local está restringido.
+    }
+}
+
+function extraerNombreArchivo(cabecera, respaldo) {
+    const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(cabecera || "");
+    if (!match) return respaldo;
+    try {
+        return decodeURIComponent(match[1].replace(/^"+|"+$/g, ""));
+    } catch {
+        return match[1].replace(/^"+|"+$/g, "") || respaldo;
+    }
+}
+
+async function descargarReporteSeguro(url, nombreRespaldo, elementoError) {
+    if (elementoError) {
+        elementoError.textContent = "";
+        elementoError.classList.add("oculto");
+    }
+    try {
+        const respuesta = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+        if (!respuesta.ok) {
+            const datos = await leerJsonSeguro(respuesta);
+            throw new Error(datos.error || `No se pudo descargar el reporte (HTTP ${respuesta.status}).`);
+        }
+        const blob = await respuesta.blob();
+        const nombre = extraerNombreArchivo(respuesta.headers.get("Content-Disposition"), nombreRespaldo);
+        const enlaceUrl = URL.createObjectURL(blob);
+        const enlace = document.createElement("a");
+        enlace.href = enlaceUrl;
+        enlace.download = nombre;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(enlaceUrl), 1000);
+    } catch (error) {
+        const destino = elementoError || errorBox;
+        destino.textContent = `Error al descargar el reporte: ${error.message}`;
+        destino.classList.remove("oculto");
+    }
+}
 
 function listaSeleccionada() {
     return [...document.querySelectorAll('fieldset input[type="checkbox"]:checked')]
@@ -20,9 +121,252 @@ function llenarLista(id, elementos) {
     });
 }
 
+function actualizarCronometroEspera(inicioMs) {
+    const tiempo = document.getElementById("tiempo-espera");
+    if (temporizadorEspera) clearInterval(temporizadorEspera);
+    const pintar = () => {
+        const segundos = Math.max(0, (Date.now() - inicioMs) / 1000);
+        tiempo.textContent = `Tiempo transcurrido: ${formatearDuracion(segundos)} · Puedes consultar las otras secciones o recargar sin perder el seguimiento.`;
+    };
+    tiempo.hidden = false;
+    pintar();
+    temporizadorEspera = setInterval(pintar, 1000);
+}
+
+function bloquearFormularioEvaluacion(mensajeProgreso, inicioMs, { cancelacionSolicitada = false } = {}) {
+    const boton = form.querySelector('button[type="submit"]');
+    const cancelar = document.getElementById("cancelar-analisis");
+    evaluacionEnCurso = true;
+    boton.disabled = true;
+    boton.textContent = "Procesando…";
+    document.getElementById("modelo").disabled = true;
+    form.setAttribute("aria-busy", "true");
+    cancelar.hidden = false;
+    cancelar.disabled = cancelacionSolicitada;
+    cancelar.textContent = cancelacionSolicitada ? "Cancelación solicitada" : "Cancelar análisis";
+    document.getElementById("progreso-analisis").textContent = mensajeProgreso;
+    actualizarCronometroEspera(inicioMs);
+}
+
+function liberarFormularioEvaluacion() {
+    if (temporizadorEspera) { clearInterval(temporizadorEspera); temporizadorEspera = null; }
+    if (temporizadorSondeo) { clearTimeout(temporizadorSondeo); temporizadorSondeo = null; }
+    controladorEvaluacion = null;
+    evaluacionEnCurso = false;
+    trabajoActivoId = null;
+    form.setAttribute("aria-busy", "false");
+    const cancelar = document.getElementById("cancelar-analisis");
+    cancelar.hidden = true;
+    cancelar.disabled = false;
+    cancelar.textContent = "Cancelar análisis";
+    document.getElementById("progreso-analisis").textContent = "";
+    const tiempo = document.getElementById("tiempo-espera");
+    tiempo.hidden = true;
+    tiempo.textContent = "";
+    const boton = form.querySelector('button[type="submit"]');
+    boton.disabled = false;
+    boton.textContent = "Iniciar análisis de riesgos";
+    document.getElementById("modelo").disabled = false;
+}
+
+function actualizarEstadoTrabajoUI(trabajo) {
+    const marcaTiempo = Date.parse(trabajo.iniciado_en || trabajo.creado_en || "");
+    const inicioMs = Number.isFinite(marcaTiempo) ? marcaTiempo : Date.now();
+    const idCorto = String(trabajo.trabajo_id || "").slice(0, 8);
+    let textoEstado = "";
+    if (trabajo.estado === "pendiente") {
+        document.getElementById("resumen-estado").textContent = "Pendiente en cola";
+        textoEstado = `Estado: pendiente en cola (trabajo ${idCorto}). Esperando turno en el worker independiente.`;
+    } else if (trabajo.cancelacion_solicitada) {
+        document.getElementById("resumen-estado").textContent = "Cancelación solicitada";
+        textoEstado = `Estado: cancelación solicitada con inferencia en curso (trabajo ${idCorto}). No se garantiza detención remota en Ollama; esperando conciliación del estado final.`;
+    } else {
+        document.getElementById("resumen-estado").textContent = "En ejecución";
+        textoEstado = `Estado: en ejecución con IA local (trabajo ${idCorto}). En CPU puede tardar entre 9 y 11 minutos; puedes navegar por las demás secciones o recargar sin perder el seguimiento.`;
+    }
+    trabajoActivoId = trabajo.trabajo_id;
+    guardarTrabajoLocal(trabajo);
+    bloquearFormularioEvaluacion(textoEstado, inicioMs, {
+        cancelacionSolicitada: Boolean(trabajo.cancelacion_solicitada),
+    });
+}
+
+async function finalizarTrabajoTerminal(trabajo) {
+    limpiarTrabajoLocal();
+    liberarFormularioEvaluacion();
+    if (trabajo.estado === "completado") {
+        let datosResultado = trabajo.resultado;
+        if (!datosResultado && trabajo.evaluacion_id) {
+            const resp = await fetch(`/api/experimento/evaluaciones/${encodeURIComponent(trabajo.evaluacion_id)}`, {
+                credentials: "same-origin", cache: "no-store",
+            });
+            if (resp.ok) {
+                const detalle = await leerJsonSeguro(resp);
+                if (detalle.resultado) {
+                    datosResultado = { ...detalle.resultado, experimento_id: detalle.id };
+                }
+            }
+        }
+        if (datosResultado) {
+            presentarResultado({
+                ...datosResultado,
+                experimento_id: trabajo.evaluacion_id || datosResultado.experimento_id || datosResultado.evaluacion_id,
+            });
+        } else {
+            document.getElementById("resumen-estado").textContent = "Completado";
+            errorBox.textContent = "La evaluación finalizó; recarga el historial para abrir su detalle.";
+            errorBox.classList.remove("oculto");
+        }
+        await cargarHistorial();
+        void comprobarOllama();
+        return;
+    }
+    if (trabajo.estado === "cancelado") {
+        document.getElementById("resumen-estado").textContent = "Cancelado";
+        errorBox.textContent = trabajo.detalle_estado || "La evaluación pendiente fue cancelada antes de iniciar la inferencia.";
+        errorBox.classList.remove("oculto");
+        actualizarEvidencia(ultimoResultado);
+        void comprobarOllama();
+        return;
+    }
+    document.getElementById("resumen-estado").textContent = trabajo.estado === "interrumpido" ? "Interrumpido" : "Fallido";
+    const avisoIncierto = trabajo.codigo_error === "timeout_ollama_incierto"
+        ? " Revisa el historial y el estado de Ollama antes de reintentar para evitar ejecuciones duplicadas."
+        : "";
+    errorBox.textContent = (trabajo.error || trabajo.detalle_estado || "La evaluación no pudo completarse.") + avisoIncierto;
+    errorBox.classList.remove("oculto");
+    actualizarEvidencia(ultimoResultado);
+    await cargarHistorial();
+    void comprobarOllama();
+}
+
+function programarSondeoTrabajo(trabajoId, esperaMs = 5000, fallosSeguidos = 0) {
+    if (temporizadorSondeo) clearTimeout(temporizadorSondeo);
+    temporizadorSondeo = setTimeout(async () => {
+        if (trabajoActivoId !== trabajoId) return;
+        try {
+            const respuesta = await fetch(`/api/evaluaciones/asincronas/${encodeURIComponent(trabajoId)}`, {
+                credentials: "same-origin",
+                cache: "no-store",
+            });
+            const retryAfter = Number.parseInt(respuesta.headers.get("Retry-After") || "", 10);
+            const siguienteMs = Number.isFinite(retryAfter) && retryAfter > 0
+                ? Math.min(30000, Math.max(2000, retryAfter * 1000))
+                : 5000;
+            if (respuesta.status === 429 || respuesta.status === 503) {
+                const nuevosFallos = fallosSeguidos + 1;
+                document.getElementById("progreso-analisis").textContent =
+                    `Seguimiento temporalmente ocupado (HTTP ${respuesta.status}). Reintentando automáticamente sin perder el trabajo…`;
+                programarSondeoTrabajo(trabajoId, Math.max(siguienteMs, 6000), nuevosFallos);
+                return;
+            }
+            const trabajo = await leerJsonSeguro(respuesta);
+            if (respuesta.status === 404) {
+                limpiarTrabajoLocal();
+                liberarFormularioEvaluacion();
+                document.getElementById("resumen-estado").textContent = "Sin resultado";
+                errorBox.textContent = trabajo.error || "El trabajo no figura en la cola activa. Revisa el historial antes de reenviar.";
+                errorBox.classList.remove("oculto");
+                return;
+            }
+            if (!respuesta.ok) {
+                throw new Error(trabajo.error || `Error HTTP ${respuesta.status} al consultar el estado del trabajo.`);
+            }
+            if (trabajo.estado === "pendiente" || trabajo.estado === "en_curso") {
+                actualizarEstadoTrabajoUI(trabajo);
+                programarSondeoTrabajo(trabajoId, siguienteMs, 0);
+                return;
+            }
+            await finalizarTrabajoTerminal(trabajo);
+        } catch (error) {
+            const nuevosFallos = fallosSeguidos + 1;
+            if (nuevosFallos >= 40) {
+                liberarFormularioEvaluacion();
+                document.getElementById("resumen-estado").textContent = "Sin conexión";
+                errorBox.textContent = `Se perdió la comunicación durante el seguimiento (${error.message}). Recarga la página o revisa el historial para recuperar el estado real del trabajo.`;
+                errorBox.classList.remove("oculto");
+                return;
+            }
+            const esperaReintento = Math.min(15000, 3000 + nuevosFallos * 1500);
+            document.getElementById("progreso-analisis").textContent =
+                `Conexión intermitente al consultar el trabajo (${error.message}). Reintentando automáticamente…`;
+            programarSondeoTrabajo(trabajoId, esperaReintento, nuevosFallos);
+        }
+    }, esperaMs);
+}
+
+async function recuperarTrabajoActivo() {
+    if (!usarFlujoAsincrono()) return;
+    const guardado = leerTrabajoLocal();
+    try {
+        const respuesta = await fetch("/api/evaluaciones/asincronas?limite=5", {
+            credentials: "same-origin",
+            cache: "no-store",
+        });
+        if (respuesta.ok) {
+            const datos = await leerJsonSeguro(respuesta);
+            const lista = datos.trabajos || [];
+            const activo = lista.find(t => t.estado === "en_curso" || t.estado === "pendiente");
+            if (activo) {
+                errorBox.classList.add("oculto");
+                actualizarEvidencia(null, true);
+                actualizarEstadoTrabajoUI(activo);
+                programarSondeoTrabajo(activo.trabajo_id, 2500, 0);
+                return;
+            }
+        }
+    } catch {
+        // Si falla el listado, intentar con el trabajo recordado en localStorage.
+    }
+    if (!guardado?.trabajo_id) return;
+    try {
+        const resp = await fetch(`/api/evaluaciones/asincronas/${encodeURIComponent(guardado.trabajo_id)}`, {
+            credentials: "same-origin",
+            cache: "no-store",
+        });
+        if (!resp.ok) {
+            if (resp.status === 404 || resp.status === 403) limpiarTrabajoLocal();
+            return;
+        }
+        const trabajo = await leerJsonSeguro(resp);
+        if (trabajo.estado === "pendiente" || trabajo.estado === "en_curso") {
+            actualizarEvidencia(null, true);
+            actualizarEstadoTrabajoUI(trabajo);
+            programarSondeoTrabajo(trabajo.trabajo_id, 2500, 0);
+        } else {
+            await finalizarTrabajoTerminal(trabajo);
+        }
+    } catch {
+        // Mantener referencia local hasta que regrese la conexión.
+    }
+}
+
 form.addEventListener("submit", async (evento) => {
     evento.preventDefault();
-    if (controladorEvaluacion) return;
+    if (evaluacionEnCurso || controladorEvaluacion) return;
+
+    const descripcionCampo = document.getElementById("descripcion");
+    const descripcion = descripcionCampo.value.trim();
+    const probabilidad = Number(document.getElementById("probabilidad").value);
+    const impacto = Number(document.getElementById("impacto").value);
+    if (!descripcion) {
+        errorBox.textContent = "Describe el escenario de tratamiento antes de iniciar el análisis.";
+        errorBox.classList.remove("oculto");
+        descripcionCampo.focus();
+        return;
+    }
+    if (descripcion.length > 20000) {
+        errorBox.textContent = "La descripción no puede superar 20 000 caracteres.";
+        errorBox.classList.remove("oculto");
+        descripcionCampo.focus();
+        return;
+    }
+    if (!Number.isInteger(probabilidad) || probabilidad < 1 || probabilidad > 5
+        || !Number.isInteger(impacto) || impacto < 1 || impacto > 5) {
+        errorBox.textContent = "Probabilidad e impacto deben ser valores enteros entre 1 y 5.";
+        errorBox.classList.remove("oculto");
+        return;
+    }
 
     ultimoResultado = null;
     reiniciarResumen();
@@ -32,77 +376,137 @@ form.addEventListener("submit", async (evento) => {
     resultado.classList.add("oculto");
     errorBox.classList.add("oculto");
 
-    const boton = form.querySelector('button[type="submit"]');
-    const cancelar = document.getElementById("cancelar-analisis");
-    boton.disabled = true;
-    boton.textContent = "Analizando…";
-    form.setAttribute("aria-busy", "true");
-    document.getElementById("resumen-estado").textContent = "Procesando";
-    cancelar.hidden = false;
-    controladorEvaluacion = new AbortController();
-    const progreso = document.getElementById("progreso-analisis");
-    const inicio = Date.now();
-    progreso.textContent = "Procesando con IA local y recuperación documental. La solicitud puede tardar varios minutos; las fuentes disponibles se mostrarán al recibir la respuesta.";
-    const tiempo = document.getElementById("tiempo-espera");
-    tiempo.hidden = false;
-    tiempo.textContent = "Tiempo de espera: 0 s";
-    const temporizador = setInterval(() => {
-        tiempo.textContent = `Tiempo de espera: ${Math.floor((Date.now() - inicio) / 1000)} s · Puedes consultar las otras secciones.`;
-    }, 1000);
-
-    document.getElementById("modelo").disabled = true;
     const datos = {
-        descripcion: document.getElementById("descripcion").value,
-        probabilidad: Number(document.getElementById("probabilidad").value),
-        impacto: Number(document.getElementById("impacto").value),
+        descripcion,
+        probabilidad,
+        impacto,
         categorias: listaSeleccionada(),
         rol_privacidad: document.getElementById("rol_privacidad").value,
         modelo: document.getElementById("modelo").value || null,
         exigir_ia: true
     };
 
+    if (usarFlujoAsincrono()) {
+        const inicioMs = Date.now();
+        document.getElementById("resumen-estado").textContent = "Registrando solicitud";
+        bloquearFormularioEvaluacion("Registrando evaluación en la cola asíncrona…", inicioMs);
+        try {
+            const claveIdem = generarClaveIdempotencia();
+            const respuesta = await fetch("/api/evaluaciones/asincronas", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": claveIdem,
+                },
+                body: JSON.stringify(datos),
+            });
+            const contenido = await leerJsonSeguro(respuesta);
+            if (!respuesta.ok) {
+                const reintento = respuesta.headers.get("Retry-After");
+                const extra = respuesta.status === 429 && reintento
+                    ? ` Intenta nuevamente después de ${reintento} segundos.`
+                    : "";
+                throw new Error((contenido.error || `No se pudo registrar la evaluación (HTTP ${respuesta.status}).`) + extra);
+            }
+            if (contenido.estado === "pendiente" || contenido.estado === "en_curso") {
+                actualizarEstadoTrabajoUI(contenido);
+                void comprobarOllama();
+                const retryAfter = Number.parseInt(respuesta.headers.get("Retry-After") || "5", 10);
+                const esperaMs = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(30000, Math.max(2000, retryAfter * 1000)) : 5000;
+                programarSondeoTrabajo(contenido.trabajo_id, esperaMs, 0);
+            } else {
+                await finalizarTrabajoTerminal(contenido);
+            }
+        } catch (error) {
+            liberarFormularioEvaluacion();
+            document.getElementById("resumen-estado").textContent = "Sin resultado";
+            cambiarPestana("evaluacion", true);
+            errorBox.textContent = error.message;
+            errorBox.classList.remove("oculto");
+            actualizarEvidencia(null);
+        }
+        return;
+    }
+
+    // Respaldo síncrono únicamente en modo local sin tabla de cola asíncrona.
+    const inicio = Date.now();
+    document.getElementById("resumen-estado").textContent = "Procesando";
+    controladorEvaluacion = new AbortController();
+    bloquearFormularioEvaluacion(
+        "Procesando con IA local y recuperación documental. La solicitud puede tardar varios minutos; las fuentes disponibles se mostrarán al recibir la respuesta.",
+        inicio,
+    );
     try {
         const respuesta = await fetch("/api/evaluar", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(datos),
             signal: controladorEvaluacion.signal
         });
-
-        const contenido = await respuesta.json();
-
+        const contenido = await leerJsonSeguro(respuesta);
         if (!respuesta.ok) {
-            throw new Error((contenido.error || "No se pudo realizar la evaluación.") +
+            throw new Error((contenido.error || `No se pudo realizar la evaluación (HTTP ${respuesta.status}).`) +
                 (contenido.codigo === "ia_no_disponible" ? " No se generó un reporte de IA. Comprueba Ollama, selecciona otro modelo instalado o vuelve a evaluar." : ""));
         }
-
         presentarResultado(contenido);
         await cargarHistorial();
-
     } catch (error) {
         const cancelado = error.name === "AbortError";
         document.getElementById("resumen-estado").textContent = cancelado ? "Cancelado" : "Sin resultado";
         cambiarPestana("evaluacion", true);
-        errorBox.textContent = cancelado ? "Se canceló la espera en este navegador. El servidor puede seguir procesando y guardar la evaluación; revisa el historial antes de reintentar." : error.message;
+        errorBox.textContent = cancelado
+            ? "Se canceló la espera en este navegador. El servidor puede seguir procesando y guardar la evaluación; revisa el historial antes de reintentar."
+            : error.message;
         errorBox.classList.remove("oculto");
         actualizarEvidencia(null);
     } finally {
-        clearInterval(temporizador);
-        controladorEvaluacion = null;
-        form.setAttribute("aria-busy", "false");
-        cancelar.hidden = true;
-        progreso.textContent = "";
-        tiempo.hidden = true;
-        tiempo.textContent = "";
-        boton.disabled = false;
-        document.getElementById("modelo").disabled = false;
-        boton.textContent = "Iniciar análisis de riesgos";
+        liberarFormularioEvaluacion();
     }
 });
 
-document.getElementById("cancelar-analisis").addEventListener("click", () => {
+document.getElementById("cancelar-analisis").addEventListener("click", async () => {
+    if (trabajoActivoId) {
+        const botonCancelar = document.getElementById("cancelar-analisis");
+        botonCancelar.disabled = true;
+        botonCancelar.textContent = "Solicitando cancelación…";
+        try {
+            const respuesta = await fetch(`/api/evaluaciones/asincronas/${encodeURIComponent(trabajoActivoId)}/cancelar`, {
+                method: "POST",
+                credentials: "same-origin",
+            });
+            const datos = await leerJsonSeguro(respuesta);
+            if (!respuesta.ok && respuesta.status !== 202) {
+                throw new Error(datos.error || `No se pudo cancelar el trabajo (HTTP ${respuesta.status}).`);
+            }
+            if (respuesta.status === 200 && (datos.estado === "cancelado" || datos.cancelacion_remota_confirmada)) {
+                limpiarTrabajoLocal();
+                liberarFormularioEvaluacion();
+                document.getElementById("resumen-estado").textContent = "Cancelado";
+                errorBox.textContent = datos.mensaje || "Trabajo pendiente cancelado antes de iniciar la inferencia.";
+                errorBox.classList.remove("oculto");
+                actualizarEvidencia(ultimoResultado);
+                void comprobarOllama();
+                return;
+            }
+            if (respuesta.status === 202) {
+                document.getElementById("resumen-estado").textContent = "Cancelación solicitada";
+                document.getElementById("progreso-analisis").textContent =
+                    datos.mensaje || "Cancelación solicitada; la inferencia ya está en curso en Ollama. Esperando conciliación del estado final.";
+                botonCancelar.textContent = "Cancelación solicitada";
+                botonCancelar.disabled = true;
+                return;
+            }
+            await finalizarTrabajoTerminal(datos);
+        } catch (error) {
+            botonCancelar.disabled = false;
+            botonCancelar.textContent = "Cancelar análisis";
+            errorBox.textContent = error.message;
+            errorBox.classList.remove("oculto");
+        }
+        return;
+    }
     if (controladorEvaluacion) controladorEvaluacion.abort();
 });
 
@@ -242,59 +646,129 @@ function mostrarProcedenciaPims(tarjeta, fuente) {
 
 
 document.getElementById("exportar-reporte").addEventListener("click", () => {
-    if (!ultimoResultado) return;
+    const errorReportes = document.getElementById("error-reportes");
+    if (errorReportes) { errorReportes.textContent = ""; errorReportes.classList.add("oculto"); }
+    if (!ultimoResultado || !ultimoResultado.reporte_texto) {
+        if (errorReportes) {
+            errorReportes.textContent = "No hay contenido de reporte disponible para exportar.";
+            errorReportes.classList.remove("oculto");
+        }
+        return;
+    }
     const r = ultimoResultado;
     const texto = r.reporte_texto;
     const url = URL.createObjectURL(new Blob([texto], {type: "text/plain;charset=utf-8"}));
     const enlace = document.createElement("a");
     enlace.href = url;
-    enlace.download = "reporte-riesgos-privacidad.txt";
+    enlace.download = `reporte-riesgos-${r.experimento_id || r.evaluacion_id || "privacidad"}.txt`;
+    document.body.appendChild(enlace);
     enlace.click();
+    enlace.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 
 async function comprobarOllama() {
     const estado = document.getElementById("estado-ollama");
+    const estadoMemoria = document.getElementById("estado-modelo-memoria");
     const boton = document.getElementById("comprobar-ollama");
-    boton.disabled = true;
-    estado.textContent = "Comprobando conexión con Ollama…";
     const resumenServicio = document.getElementById("servicio-resumen");
+    boton.disabled = true;
+    estado.textContent = "Comprobando conexión del servicio y Ollama…";
+    if (estadoMemoria) estadoMemoria.textContent = "";
     resumenServicio.textContent = "Comprobando servicio…";
     resumenServicio.dataset.estado = "pendiente";
     try {
-        const respuesta = await fetch("/api/status");
-        if (!respuesta.ok) throw new Error(`El servidor respondió HTTP ${respuesta.status}.`);
-        const datos = await respuesta.json();
+        const respuesta = await fetch("/api/estado", {
+            credentials: "same-origin",
+            cache: "no-store",
+        });
+        const datos = await leerJsonSeguro(respuesta);
+        if (respuesta.status === 503) {
+            estado.textContent = datos.error || "Servicio temporalmente no disponible (HTTP 503).";
+            resumenServicio.textContent = "● Servicio temporalmente no disponible";
+            resumenServicio.dataset.estado = "error";
+            return;
+        }
+        if (!respuesta.ok) {
+            throw new Error(datos.error || `El servidor respondió HTTP ${respuesta.status}.`);
+        }
+
+        asincronoDisponible = Boolean(datos.asincrono_disponible) || document.body.dataset.entorno === "vps";
+
         const selector = document.getElementById("modelo");
         const seleccionado = selector.value;
         selector.replaceChildren();
-        const modelos = [...new Set([datos.modelo, ...(datos.modelos_instalados || [])])].filter(Boolean);
+        const listaModelos = (datos.modelos_generacion && datos.modelos_generacion.length)
+            ? datos.modelos_generacion
+            : (datos.modelos_instalados || []);
+        const modelos = [...new Set([datos.modelo, ...listaModelos])].filter(Boolean);
         modelos.forEach(modelo => {
             const opcion = document.createElement("option");
             opcion.value = modelo;
             opcion.textContent = modelo;
             selector.appendChild(opcion);
         });
-        selector.value = modelos.includes(seleccionado) ? seleccionado : datos.modelo;
-        estado.textContent = `${datos.mensaje} Modelo configurado: ${datos.modelo}.`;
-        resumenServicio.textContent = datos.ollama ? "● Ollama disponible" : "● Revisar Ollama";
-        resumenServicio.dataset.estado = datos.ollama ? "activo" : "error";
-        if (datos.ollama) {
-            estado.textContent += ` Tiempo de espera: ${datos.timeout_segundos || "según configuración"} segundos. Servicio disponible; la generación se comprueba al evaluar.`;
-        } else if (datos.servicio_disponible) {
-            estado.textContent += ` Modelos instalados: ${(datos.modelos_instalados || []).join(", ") || "ninguno"}.`;
+        if (modelos.length) {
+            selector.value = modelos.includes(seleccionado) ? seleccionado : datos.modelo;
+        }
+
+        if (datos.base_documental_disponible) {
+            document.getElementById("estado-base").textContent = "Disponible";
+            const extraEmbed = datos.embeddings_disponible ? " · Embeddings disponibles" : "";
+            document.getElementById("detalle-base").textContent =
+                `PostgreSQL (${datos.documentos_count ?? 0} documentos)${extraEmbed}`;
+        } else {
+            document.getElementById("estado-base").textContent = "No disponible";
+            document.getElementById("detalle-base").textContent = "PostgreSQL temporalmente no disponible";
+        }
+
+        if (datos.estado_general === "generando") {
+            resumenServicio.textContent = "● Generando respuesta";
+            resumenServicio.dataset.estado = "procesando";
+            estado.textContent = `Servicio disponible · Ollama conectado · Modelo ${datos.modelo} generando una respuesta.`;
+            if (estadoMemoria) {
+                estadoMemoria.textContent = datos.trabajos_pendientes > 0
+                    ? `En ejecución activa · Pendientes en cola: ${datos.trabajos_pendientes}.`
+                    : "El modelo está generando una respuesta actualmente.";
+            }
+        } else if (datos.estado_general === "disponible") {
+            resumenServicio.textContent = "● Servicio disponible";
+            resumenServicio.dataset.estado = "activo";
+            estado.textContent = `Ollama conectado · Modelo ${datos.modelo} disponible para inferencia.`;
+            if (estadoMemoria) {
+                estadoMemoria.textContent = datos.modelo_cargado
+                    ? "Estado en memoria: cargado actualmente en RAM."
+                    : "Estado en memoria: en reposo fuera de RAM (se cargará automáticamente al evaluar).";
+            }
+        } else if (datos.estado_general === "degradado") {
+            resumenServicio.textContent = "● Modelo no disponible";
+            resumenServicio.dataset.estado = "aviso";
+            estado.textContent = `Ollama conectado, pero el modelo ${datos.modelo} no está instalado.`;
+            if (estadoMemoria) {
+                estadoMemoria.textContent = `Modelos instalados: ${(datos.modelos_instalados || []).join(", ") || "ninguno"}.`;
+            }
+        } else {
+            resumenServicio.textContent = "● Servicio temporalmente no disponible";
+            resumenServicio.dataset.estado = "error";
+            estado.textContent = datos.resumen || datos.mensaje || "Servicio temporalmente no disponible.";
+            if (estadoMemoria) {
+                estadoMemoria.textContent = datos.ollama_conectado
+                    ? "Ollama conectado; verifica la disponibilidad de PostgreSQL."
+                    : "Ollama no responde temporalmente.";
+            }
         }
     } catch (error) {
-        estado.textContent = `No se pudo comprobar el estado: ${error.message}`;
-        resumenServicio.textContent = "● Servicio sin verificar";
+        estado.textContent = `Error de comunicación al comprobar el estado: ${error.message}`;
+        if (estadoMemoria) estadoMemoria.textContent = "";
+        resumenServicio.textContent = "● Error de comunicación";
         resumenServicio.dataset.estado = "error";
     } finally {
         boton.disabled = false;
     }
 }
 document.getElementById("comprobar-ollama").addEventListener("click", comprobarOllama);
-comprobarOllama();
+comprobarOllama().then(() => recuperarTrabajoActivo());
 
 
 // Navegación accesible con teclado y paneles independientes.
@@ -370,13 +844,15 @@ function reiniciarResumen() {
 }
 
 function actualizarResumen(contenido) {
+    const riesgos = contenido.analisis_ia?.riesgos_identificados || [];
+    const recs = contenido.recomendaciones || [];
     document.getElementById("resumen-estado").textContent = "Completado";
     document.getElementById("tab-resultados").disabled = false;
     document.getElementById("resumen-nivel").textContent = contenido.nivel;
     document.getElementById("resumen-nivel").closest(".indicador").dataset.riesgo = contenido.nivel;
     document.getElementById("resumen-puntaje").textContent = `${contenido.puntaje} de 25 · Tu valoración`;
-    document.getElementById("resumen-riesgos").textContent = contenido.analisis_ia.riesgos_identificados.length;
-    document.getElementById("resumen-medidas").textContent = contenido.recomendaciones.length;
+    document.getElementById("resumen-riesgos").textContent = riesgos.length;
+    document.getElementById("resumen-medidas").textContent = recs.length;
     document.getElementById("vacio-resultados").hidden = true;
     document.getElementById("vacio-medidas").hidden = true;
     document.getElementById("contenido-medidas").classList.remove("oculto");
@@ -491,7 +967,7 @@ function presentarResultado(contenido) {
         : "Modo: Análisis local básico";
     document.getElementById("mensaje").textContent = contenido.mensaje;
 
-    mostrarTarjetas("riesgos", contenido.analisis_ia.riesgos_identificados,
+    mostrarTarjetas("riesgos", contenido.analisis_ia?.riesgos_identificados || [],
         "No se identificaron riesgos con la información disponible.", (tarjeta, item) => {
             parrafo(tarjeta, item.riesgo);
             parrafo(tarjeta, item.explicacion);
@@ -501,10 +977,12 @@ function presentarResultado(contenido) {
                 if (item[campo]) parrafo(tarjeta, `${titulo}: ${item[campo]}`);
             }
         });
-    llenarLista("consecuencias", contenido.analisis_ia.consecuencias.length
-        ? contenido.analisis_ia.consecuencias : ["Consulta las consecuencias descritas en la justificación del informe breve."]);
-    llenarLista("recomendaciones", contenido.recomendaciones);
-    llenarLista("recomendaciones-respuesta", contenido.recomendaciones);
+    const consecuencias = contenido.analisis_ia?.consecuencias || [];
+    llenarLista("consecuencias", consecuencias.length
+        ? consecuencias : ["Consulta las consecuencias descritas en la justificación del informe breve."]);
+    const recomendaciones = contenido.recomendaciones || [];
+    llenarLista("recomendaciones", recomendaciones);
+    llenarLista("recomendaciones-respuesta", recomendaciones);
 
     mostrarComplemento(contenido);
     ultimoResultado = contenido;
@@ -589,16 +1067,42 @@ document.querySelectorAll("[data-ir-historial]").forEach(b => b.addEventListener
 
 function actualizarExportaciones() {
     const contenedor = document.getElementById("exportaciones-guardadas"); contenedor.replaceChildren();
+    const errorReportes = document.getElementById("error-reportes");
+    if (errorReportes) { errorReportes.textContent = ""; errorReportes.classList.add("oculto"); }
     const id = ultimoResultado?.experimento_id;
     document.getElementById("estado-reportes").textContent = ultimoResultado
         ? `Evaluación seleccionada: ${id || ultimoResultado.evaluacion_id || "sin identificador persistido"}. ${ultimoResultado.nivel} · ${ultimoResultado.puntaje}/25.`
         : "Todavía no hay una evaluación seleccionada.";
     if (!id) return;
-    for (const [formato, titulo] of [["csv", "Tabla de tratamiento · CSV"], ["txt", "Análisis con plan · TXT"], ["base", "Reporte original · TXT"]]) {
+    for (const [formato, titulo, ext] of [
+        ["csv", "Tabla de tratamiento · CSV", "csv"],
+        ["txt", "Análisis con plan · TXT", "txt"],
+        ["base", "Reporte original · TXT", "txt"],
+    ]) {
         const a = document.createElement("a"); a.className = "enlace-boton secundario";
-        a.href = `/api/experimento/evaluaciones/${encodeURIComponent(id)}/reporte?formato=${formato}`;
-        a.textContent = titulo; contenedor.appendChild(a);
+        const url = `/api/experimento/evaluaciones/${encodeURIComponent(id)}/reporte?formato=${formato}`;
+        a.href = url;
+        a.textContent = titulo;
+        a.addEventListener("click", evento => {
+            evento.preventDefault();
+            void descargarReporteSeguro(url, `pims-v3-${id}-${formato}.${ext}`, errorReportes);
+        });
+        contenedor.appendChild(a);
     }
+}
+function estadoDocumental(meta) {
+    if (meta.aprobacion) {
+        const texto = String(meta.aprobacion).trim();
+        if (meta.simulado && !/simul/i.test(texto)) return `Simulación académica · ${texto}`;
+        return texto;
+    }
+    if (meta.estado_ocr) return `OCR: ${meta.estado_ocr}`;
+    if (meta.estado) {
+        const texto = String(meta.estado).trim();
+        return meta.simulado ? `Simulación académica · ${texto} (sin aprobación institucional)` : texto;
+    }
+    if (meta.verificacion) return `Verificación: ${meta.verificacion} (sin aprobación institucional declarada)`;
+    return meta.simulado ? "Simulación académica · Sin aprobación institucional" : "Sin aprobación institucional declarada";
 }
 let documentosDisponibles = [];
 async function cargarDocumentos() {
@@ -607,14 +1111,14 @@ async function cargarDocumentos() {
     estado.textContent = "Consultando el inventario documental…";
     document.getElementById("lista-documentos").setAttribute("aria-busy", "true");
     try {
-        const respuesta = await fetch("/api/documentos");
-        const datos = await respuesta.json();
+        const respuesta = await fetch("/api/documentos", { credentials: "same-origin", cache: "no-store" });
+        const datos = await leerJsonSeguro(respuesta);
         if (!respuesta.ok) throw new Error(datos.error || `No se pudo consultar el inventario (HTTP ${respuesta.status}).`);
         documentosDisponibles = datos.documentos || [];
         document.getElementById("total-documentos").textContent = documentosDisponibles.length;
         document.getElementById("alcance-documentos").textContent = "Fuentes del inventario disponible";
         document.getElementById("estado-base").textContent = "Disponible";
-        document.getElementById("detalle-base").textContent = "Inventario consultado en PostgreSQL";
+        document.getElementById("detalle-base").textContent = `PostgreSQL (${documentosDisponibles.length} documentos)`;
         renderizarDocumentos();
     } catch (error) {
         estado.textContent = error.message;
@@ -647,7 +1151,7 @@ function renderizarDocumentos() {
             const titulo = document.createElement("h4"); titulo.textContent = meta.titulo || String(doc.clave).split("/").pop(); info.appendChild(titulo);
             parrafo(info, `Versión: ${meta.version || "No declarada"} · Tipo: ${doc.categoria || "No informado"}`);
             tarjeta.appendChild(info);
-            const estado = document.createElement("p"); estado.textContent = meta.aprobacion || meta.estado || meta.verificacion || "Estado no declarado"; tarjeta.appendChild(estado);
+            const estado = document.createElement("p"); estado.textContent = estadoDocumental(meta); tarjeta.appendChild(estado);
             const detalle = document.createElement("details"); const sum = document.createElement("summary"); sum.textContent = "Procedencia y metadatos disponibles"; detalle.appendChild(sum);
             for (const [clave, valor] of Object.entries(meta)) {
                 if (valor !== null && typeof valor !== "object") parrafo(detalle, `${clave.replaceAll("_", " ")}: ${valor}`);
@@ -695,7 +1199,7 @@ function actualizarVisibilidadEvidencia() {
     boton.hidden = !agente;
     boton.setAttribute("aria-expanded", String(agente && !evidenciaOculta));
     boton.textContent = evidenciaOculta ? "Mostrar evidencia" : "Ocultar evidencia";
-    document.getElementById("tab-resultados").hidden = !agente || vista === "resultados";
+    document.getElementById("tab-resultados").hidden = (!agente && !ultimoResultado) || vista === "resultados";
 }
 document.getElementById("alternar-evidencia").addEventListener("click", () => {
     evidenciaOculta = !evidenciaOculta;

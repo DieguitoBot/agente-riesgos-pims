@@ -11,6 +11,7 @@ from flask import Flask, g, render_template, request, jsonify, Response, make_re
 from knowledge.documento_iso import leer_secciones
 from knowledge.documento_ley import leer_articulos, AVISO
 from knowledge.controles_iso import CONTROLES
+from db.entorno import modo
 from db.repositorio import inventario, BaseNoDisponible
 from llm.ollama_client import consultar_estado
 from seguridad_documental import acceso_documental
@@ -65,7 +66,7 @@ def inicio():
         nombre: sha256((Path(app.static_folder) / nombre).read_bytes()).hexdigest()[:16]
         for nombre in ('css/style.css', 'js/app.js', 'css/experimento.css', 'js/experimento.js')
     }
-    respuesta = make_response(render_template("index.html", versiones=versiones))
+    respuesta = make_response(render_template("index.html", versiones=versiones, entorno=modo()))
     respuesta.cache_control.no_store = True
     return respuesta
 
@@ -97,6 +98,112 @@ def fuente_rag(huella, fragmento):
 @app.route("/api/status")
 def api_status():
     return jsonify(consultar_estado())
+
+
+def _estado_ui():
+    """Estado autenticado y mínimo para la interfaz web sin exponer rutas internas ni secretos."""
+    import os
+    from db.entorno import sql_entorno
+    from db.repositorio import conectar
+
+    estado_ollama = consultar_estado()
+    modelo_embed = os.getenv('RAG_EMBED_MODEL', 'embeddinggemma')
+    tag_embed = modelo_embed if ':' in modelo_embed.rsplit('/', 1)[-1] else modelo_embed + ':latest'
+    instalados = estado_ollama.get('modelos_instalados', [])
+    embeddings_disponible = tag_embed in instalados or modelo_embed in instalados
+    modelos_generacion = [m for m in instalados if m not in (tag_embed, modelo_embed)]
+    if estado_ollama.get('modelo') and estado_ollama.get('modelo') not in modelos_generacion and estado_ollama.get('modelo_disponible'):
+        modelos_generacion.insert(0, estado_ollama['modelo'])
+
+    base_disponible = False
+    corpus_completo = False
+    documentos_count = 0
+    asincrono_disponible = False
+    generando = False
+    trabajos_pendientes = 0
+    try:
+        with conectar() as con:
+            base_disponible = True
+            documentos_count = con.execute(
+                sql_entorno('SELECT count(*) FROM pims_riesgos.documentos')
+            ).fetchone()[0]
+            tipos = {fila[0] for fila in con.execute(sql_entorno('SELECT DISTINCT tipo FROM pims_riesgos.fragmentos'))}
+            vectores = con.execute(
+                sql_entorno('SELECT count(*) FROM pims_riesgos.fragmentos WHERE embedding IS NOT NULL AND modelo_embedding=%s'),
+                (modelo_embed,),
+            ).fetchone()[0]
+            corpus_completo = {'iso', 'ley', 'rag'} <= tipos and vectores > 0
+            try:
+                with con.transaction():
+                    en_curso = con.execute(
+                        sql_entorno("SELECT count(*) FROM gestitel_experimental.trabajos_evaluacion WHERE estado='en_curso'")
+                    ).fetchone()[0]
+                    trabajos_pendientes = con.execute(
+                        sql_entorno("SELECT count(*) FROM gestitel_experimental.trabajos_evaluacion WHERE estado='pendiente'")
+                    ).fetchone()[0]
+                asincrono_disponible = True
+                generando = en_curso > 0
+            except Exception:
+                asincrono_disponible = False
+    except BaseNoDisponible:
+        base_disponible = False
+
+    ollama_conectado = bool(estado_ollama.get('ollama_conectado'))
+    modelo_disponible = bool(estado_ollama.get('modelo_disponible'))
+    modelo_cargado = bool(estado_ollama.get('modelo_cargado'))
+
+    if ollama_conectado and generando:
+        estado_general = 'generando'
+        resumen = 'Modelo generando una respuesta actualmente.'
+    elif ollama_conectado and modelo_disponible and base_disponible:
+        estado_general = 'disponible'
+        resumen = (
+            'Servicio disponible; modelo cargado en memoria.'
+            if modelo_cargado
+            else 'Servicio disponible; modelo listo para cargar al evaluar.'
+        )
+    elif not ollama_conectado or not base_disponible:
+        estado_general = 'temporalmente_no_disponible'
+        if not ollama_conectado and not base_disponible:
+            resumen = 'Servicio temporalmente no disponible: sin conexión con Ollama ni con PostgreSQL.'
+        elif not ollama_conectado:
+            resumen = 'Servicio temporalmente no disponible: Ollama no responde en este momento.'
+        else:
+            resumen = 'Servicio temporalmente no disponible: base documental PostgreSQL no disponible.'
+    else:
+        estado_general = 'degradado'
+        resumen = estado_ollama.get('mensaje') or 'Ollama conectado, pero el modelo configurado no está instalado.'
+
+    return {
+        'servicio_disponible': True,
+        'estado_general': estado_general,
+        'resumen': resumen,
+        'ollama': modelo_disponible,
+        'ollama_conectado': ollama_conectado,
+        'modelo': estado_ollama.get('modelo'),
+        'modelo_disponible': modelo_disponible,
+        'modelo_cargado': modelo_cargado,
+        'generando': generando,
+        'trabajos_pendientes': trabajos_pendientes,
+        'modelos_instalados': instalados,
+        'modelos_generacion': modelos_generacion,
+        'modelos_cargados': estado_ollama.get('modelos_cargados', []),
+        'embeddings_disponible': embeddings_disponible,
+        'base_documental_disponible': base_disponible,
+        'corpus_completo': corpus_completo,
+        'documentos_count': documentos_count,
+        'asincrono_disponible': asincrono_disponible,
+        'modo_ejecucion': 'asincrono' if asincrono_disponible else 'sincrono',
+        'timeout_segundos': estado_ollama.get('timeout_segundos'),
+        'perfil_inferencia': estado_ollama.get('perfil_inferencia'),
+        'mensaje': estado_ollama.get('mensaje'),
+    }
+
+
+@app.get('/api/estado')
+@requiere_permiso_vps('evaluaciones:leer')
+def api_estado_ui():
+    return jsonify(_estado_ui())
 
 
 @app.route("/api/evaluar", methods=["POST"])

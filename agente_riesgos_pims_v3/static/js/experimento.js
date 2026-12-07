@@ -6,9 +6,9 @@ const filasPorPagina = 10;
 const estadosPlan = {propuesto: "Propuesto", en_revision: "En revisión", aprobado: "Aprobado", en_curso: "En curso", verificado: "Verificado", descartado: "Descartado"};
 
 async function solicitarGestion(url, opciones) {
-    const r = await fetch(url, opciones);
-    const datos = await r.json();
-    if (!r.ok) throw new Error(datos.error || "No se pudo acceder a PIMS v3.");
+    const r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...(opciones || {}) });
+    const datos = await leerJsonSeguro(r);
+    if (!r.ok) throw new Error(datos.error || `No se pudo acceder a PIMS v3 (HTTP ${r.status}).`);
     return datos;
 }
 
@@ -27,16 +27,25 @@ function renderizarHistorial() {
     for (const item of historialEvaluaciones) {
         const fechaTexto = new Date(item.creado).toLocaleString("es");
         const origenTexto = ({referencia_aprobada: "Referencia de la versión aprobada", demostracion: "Demostración ficticia sin IA"})[item.procedencia] || "Evaluación con IA";
-        if (consulta && ![fechaTexto, item.id, item.titulo, origenTexto, String(item.riesgos)].some(v => String(v || "").toLocaleLowerCase("es").includes(consulta))) {
+        const nivelTexto = item.nivel && item.puntaje != null ? `${item.nivel} · ${item.puntaje}/25` : (item.nivel || "Sin nivel");
+        if (consulta && ![fechaTexto, item.id, item.titulo, origenTexto, nivelTexto, String(item.riesgos)].some(v => String(v || "").toLocaleLowerCase("es").includes(consulta))) {
             continue;
         }
         visibles++;
         if (visibles <= (paginaHistorial - 1) * filasPorPagina || visibles > paginaHistorial * filasPorPagina) continue;
         const fila = document.createElement("tr");
         fila.setAttribute("role", "row");
-        for (const [titulo, valor] of [["Fecha", fechaTexto], ["Escenario", item.titulo], ["Riesgos", item.riesgos]]) {
+        for (const [titulo, valor] of [["Fecha", fechaTexto], ["Escenario", item.titulo], ["Nivel y puntaje", nivelTexto], ["Riesgos", item.riesgos]]) {
             const celda = document.createElement("td"); celda.dataset.label = titulo; celda.setAttribute("role", "cell");
-            celda.textContent = valor;
+            if (titulo === "Nivel y puntaje") {
+                const etiquetaNivel = document.createElement("span");
+                etiquetaNivel.className = "nivel-historial";
+                if (item.nivel) etiquetaNivel.dataset.riesgo = item.nivel;
+                etiquetaNivel.textContent = valor;
+                celda.appendChild(etiquetaNivel);
+            } else {
+                celda.textContent = valor;
+            }
             if (titulo === "Escenario") {
                 const origen = document.createElement("small"); origen.className = "origen-ensayo";
                 origen.textContent = origenTexto;
@@ -47,23 +56,30 @@ function renderizarHistorial() {
             fila.appendChild(celda);
         }
         const celda = document.createElement("td"); celda.dataset.label="Acción"; celda.setAttribute("role","cell");
-        const abrir = document.createElement("button"); abrir.type = "button"; abrir.textContent = "Abrir evaluación"; abrir.dataset.evaluacionId = item.id;
-        abrir.addEventListener("click", async () => {
-            abrir.disabled = true;
+        const acciones = document.createElement("div"); acciones.className = "acciones-historial";
+        const abrirEvaluacion = async (boton, pestanaDestino) => {
+            boton.disabled = true;
             try {
                 const detalle = await solicitarGestion(`/api/experimento/evaluaciones/${item.id}`);
-                document.getElementById("descripcion").value = detalle.resultado.descripcion;
-                document.getElementById("probabilidad").value = detalle.resultado.probabilidad;
-                document.getElementById("impacto").value = detalle.resultado.impacto;
-                document.getElementById("rol_privacidad").value = detalle.resultado.rol_privacidad;
-                document.querySelectorAll('fieldset input[type="checkbox"]').forEach(c => { c.checked = detalle.resultado.categorias.includes(c.value); });
+                if (!evaluacionEnCurso) {
+                    document.getElementById("descripcion").value = detalle.resultado.descripcion || "";
+                    document.getElementById("probabilidad").value = detalle.resultado.probabilidad;
+                    document.getElementById("impacto").value = detalle.resultado.impacto;
+                    document.getElementById("rol_privacidad").value = detalle.resultado.rol_privacidad || "no_definido";
+                    const categorias = Array.isArray(detalle.resultado.categorias) ? detalle.resultado.categorias : [];
+                    document.querySelectorAll('fieldset input[type="checkbox"]').forEach(c => { c.checked = categorias.includes(c.value); });
+                }
                 presentarResultado({...detalle.resultado, experimento_id: item.id});
                 actualizarVistaPrevia();
-                cambiarPestana("medidas", true);
+                if (pestanaDestino !== "resultados") cambiarPestana(pestanaDestino, true);
             } catch (error) { estado.textContent = error.message; }
-            finally { abrir.disabled = false; }
-        });
-        celda.appendChild(abrir); fila.appendChild(celda); cuerpo.appendChild(fila);
+            finally { boton.disabled = false; }
+        };
+        const abrir = document.createElement("button"); abrir.type = "button"; abrir.textContent = "Ver detalle"; abrir.dataset.evaluacionId = item.id;
+        abrir.addEventListener("click", () => abrirEvaluacion(abrir, "resultados"));
+        const planes = document.createElement("button"); planes.type = "button"; planes.className = "boton-secundario"; planes.textContent = "Planes"; planes.dataset.evaluacionId = item.id;
+        planes.addEventListener("click", () => abrirEvaluacion(planes, "medidas"));
+        acciones.append(abrir, planes); celda.appendChild(acciones); fila.appendChild(celda); cuerpo.appendChild(fila);
     }
     const paginas = Math.max(1, Math.ceil(visibles / filasPorPagina));
     if (paginaHistorial > paginas) { paginaHistorial = paginas; renderizarHistorial(); return; }
@@ -100,8 +116,14 @@ async function cargarEvaluacionActual(id) {
         evaluacionActual = detalle;
         document.getElementById("acciones-experimento").hidden = false;
         document.getElementById("evaluacion-guardada").textContent = `Evaluación guardada · ${new Date(detalle.creado).toLocaleString("es")}`;
-        for (const [elemento, formato] of [["descargar-tabla","csv"],["descargar-experimental","txt"],["descargar-base","base"]]) {
-            document.getElementById(elemento).href = `/api/experimento/evaluaciones/${id}/reporte?formato=${formato}`;
+        for (const [elemento, formato, ext] of [["descargar-tabla","csv","csv"],["descargar-experimental","txt","txt"],["descargar-base","base","txt"]]) {
+            const enlace = document.getElementById(elemento);
+            const url = `/api/experimento/evaluaciones/${encodeURIComponent(id)}/reporte?formato=${formato}`;
+            enlace.href = url;
+            enlace.onclick = evento => {
+                evento.preventDefault();
+                void descargarReporteSeguro(url, `pims-v3-${id}-${formato}.${ext}`, errorBox);
+            };
         }
         enriquecerPlanes(); mostrarComparacion(detalle);
     } catch (error) {
